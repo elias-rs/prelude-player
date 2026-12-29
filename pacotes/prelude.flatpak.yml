@@ -1,4 +1,4 @@
-# Usa a pasta montada por appdir.sh: bash pacotes/appdir.sh target/release/prelude-player target/AppDir
+# Usa a pasta montada por appdir.sh: bash pacotes/appdir.sh "$PWD/target/release/prelude-player" "$PWD/target/AppDir"
 id: app.preludeplayer.PreludePlayer
 runtime: org.freedesktop.Platform
 runtime-version: '25.08'
