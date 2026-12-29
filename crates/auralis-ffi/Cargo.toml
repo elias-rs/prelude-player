@@ -1,0 +1,27 @@
+[package]
+name = "auralis-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Ponte do núcleo em Rust para o app Android (Kotlin), gerada pelo UniFFI"
+
+[lib]
+name = "auralis_ffi"
+crate-type = ["cdylib", "rlib"]
+
+# Gera os arquivos .kt: cargo run -p auralis-ffi --features cli --bin uniffi-bindgen
+[[bin]]
+name = "uniffi-bindgen"
+required-features = ["cli"]
+
+[features]
+cli = ["uniffi/cli"]
+
+[dependencies]
+# Sem "scan": no Android quem lista as músicas é o MediaStore.
+auralis-core = { path = "../auralis-core", default-features = false, features = ["tags"] }
+auralis-vlc = { path = "../auralis-vlc" }
+libloading = "0.9"
+serde.workspace = true
+uniffi = "0.33"

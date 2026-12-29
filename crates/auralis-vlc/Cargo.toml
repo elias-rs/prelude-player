@@ -1,0 +1,15 @@
+[package]
+name = "auralis-vlc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Motor de áudio do Auralis sobre a libVLC 3"
+
+[dependencies]
+# Só os ajustes do equalizador: o Android também usa este crate, sem ler pastas.
+auralis-core = { path = "../auralis-core", default-features = false }
+libloading = "0.9"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"

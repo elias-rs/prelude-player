@@ -1,0 +1,344 @@
+// Ponte entre a interface e o Rust: só dados e pedidos, nenhuma regra.
+
+export enum View { player, library, detail, search, settings, edit, online }
+// O que ocupa o palco. No painel da biblioteca, `cover` quer dizer fechado.
+export enum Face { cover, lyrics, queue, eq }
+export enum Tab { tracks, albums, artists, folders, favorites, playlists }
+export enum RepeatMode { all, one, off }
+
+export struct TrackRow {
+    title: string,
+    artist: string,
+    album: string,
+    duration: string,
+    favorite: bool,
+    current: bool,
+    has-cover: bool,
+    cover: image,
+    accent: color,
+    accent2: color,
+    // Visual Clássico: lugar da faixa dentro do bloco do álbum
+    year: string,
+    index: int,
+    count: int,
+    // Tela "Adicionar músicas": já está na playlist
+    included: bool,
+}
+
+// Uma opção na escolha da capa da playlist
+export struct EditCover {
+    name: string,
+    has-cover: bool,
+    cover: image,
+    chosen: bool,
+    photo: bool,
+}
+
+export enum MenuAct { next, add, favorite, album, remove }
+
+// Um atalho na tela "Atalhos do teclado"
+export struct KeyRow {
+    id: string,
+    name: string,
+    caps: [string],
+    spoken: string,
+}
+
+export struct KeyGroup {
+    name: string,
+    rows: [KeyRow],
+}
+
+// O que vai depois do nome na dica de cada botão, como "" + App.tips.shuffle; vazio = sem atalho
+export struct KeyTips {
+    play: string,
+    next: string,
+    prev: string,
+    shuffle: string,
+    repeat: string,
+    favorite: string,
+    mute: string,
+    lyrics: string,
+    queue: string,
+    eq: string,
+    mini: string,
+    fullscreen: string,
+}
+
+export struct GroupRow {
+    name: string,
+    count: string,
+    // Usado no menu "+": a faixa já está nesta playlist
+    included: bool,
+    has-cover: bool,
+    cover: image,
+    accent: color,
+    accent2: color,
+}
+
+export global App {
+    // --- faixa atual ---
+    in property <bool> has-track;
+    in property <string> title;
+    in property <string> artist;
+    in property <string> album;
+    in property <bool> favorite;
+    in property <bool> has-cover;
+    in property <image> cover;
+    in property <image> ambient;
+    // Fundo vivo: 48 x 72 pixels, pintados em Rust (fundo.rs)
+    in property <image> backdrop;
+    // Segundos tocando, para as barrinhas da fila
+    in property <float> beat;
+    in property <bool> playing;
+    in property <float> progress;
+    in property <string> elapsed: "0:00";
+    in property <string> total: "0:00";
+    in property <bool> shuffle;
+    in property <RepeatMode> repeat;
+    in property <float> volume: 0.8;
+    in property <bool> muted;
+    in property <float> rate: 1.0;
+
+    // --- onda (calculada em Rust no tamanho exato em pixels) ---
+    in property <string> wave-rim;
+    in property <string> wave-fourth;
+    in property <string> wave-third;
+    in property <string> wave-second;
+    in property <string> wave-first;
+    in property <string> wave-core;
+    in-out property <float> wave-w;
+    in-out property <float> wave-h;
+    // Player minimizado: só as ondas sobre um fio
+    in-out property <bool> wave-bare;
+    in property <color> tone1: #2FE9CF;
+    in property <color> tone2: #B85CFF;
+    in property <color> tone3: #8DF3E4;
+    in property <color> tone4: #2FC5E9;
+    in property <color> rim-dark: #d5fff6;
+    in property <color> rim-light: #006b5e;
+    in property <float> glow;
+    // Posição sob o dedo enquanto a gota é arrastada; -1 = solta
+    in-out property <float> scrub: -1;
+    in property <float> head-x;
+
+    // --- letra ---
+    in property <bool> lyrics-synced;
+    in property <[string]> lyrics;
+    in property <int> lyrics-line: -1;
+    // Como vai a busca na internet; vazio = nada a dizer
+    in property <string> lyrics-note;
+    // A letra mostrada veio da internet
+    in property <bool> lyrics-online;
+
+    // --- navegação e listas ---
+    in-out property <View> view: View.player;
+    in property <Tab> tab;
+    in property <[TrackRow]> tracks;
+    in property <int> track-count;
+    in property <string> order-name: "Nome";
+    in property <[GroupRow]> groups;
+    in property <[GroupRow]> playlists;
+    in property <[TrackRow]> queue;
+    in property <int> queue-count;
+    in property <int> queue-position;
+    in property <string> summary;
+    in property <string> detail-name;
+    in property <string> detail-kind;
+    in property <string> detail-count;
+    in property <string> detail-info;
+    in property <bool> detail-is-playlist;
+    // A capa inteira, já com as bordas se desfazendo, e o desfoque atrás dela
+    in property <bool> hero-has;
+    in property <image> hero;
+    in property <image> hero-back;
+
+    // --- edição de playlist: nada muda até salvar ---
+    in-out property <string> edit-name;
+    in property <bool> edit-is-new;
+    in property <[TrackRow]> edit-tracks;
+    in property <int> edit-count;
+    in property <[EditCover]> edit-covers;
+    in-out property <bool> adding;
+    in property <[TrackRow]> pick-tracks;
+    in property <int> pick-count;
+    in property <bool> library-empty: true;
+    in property <bool> scanning;
+    in property <string> scan-status;
+    in-out property <string> query;
+    in property <[string]> searches;
+
+    // --- janelas sobrepostas e modos ---
+    in-out property <Face> face: Face.cover; // na tela Tocando
+    in-out property <Face> panel: Face.cover; // ao lado da biblioteca
+    out property <Face> shown: view == View.player || block ? face : panel;
+    // O mesmo botão mostra e esconde.
+    public function toggle-face(f: Face) {
+        if (square || mini) { return; }
+        if (view == View.player || block) {
+            face = face == f ? Face.cover : f;
+        } else {
+            panel = panel == f ? Face.cover : f;
+        }
+    }
+    // Menu "⋮" de uma música
+    in-out property <bool> menu-open;
+    in property <TrackRow> menu-track;
+    in-out property <length> menu-x;
+    in-out property <length> menu-y;
+    in-out property <bool> add-open;
+    in property <string> add-title;
+    in property <string> toast;
+    // Botão do aviso, como "Desfazer"; vazio = sem botão
+    in property <string> toast-action;
+    in-out property <bool> sidebar-open: true;
+    in property <bool> mini;
+    // Janela quadrada: só capa e controles
+    in-out property <bool> square;
+    // O fundo vivo está à vista
+    in-out property <bool> scene;
+    // Expressivo a partir de 760 px: o player fica num bloco à direita
+    in-out property <bool> block;
+    in property <bool> fullscreen;
+
+    // --- equalizador ---
+    in property <bool> eq-on;
+    in property <float> eq-preamp;
+    in property <[float]> eq-bands;
+    in property <[string]> eq-labels;
+    // Os do Prelude, em botões, e os da libVLC, na lista
+    in property <[string]> eq-ready;
+    in property <[string]> eq-presets;
+    in property <string> eq-preset;
+    // Linha da lista da libVLC; 0 = nenhum dela
+    in property <int> eq-preset-index;
+
+    // --- ajustes ---
+    in property <[string]> folders;
+    in property <string> engine;
+    in property <bool> windows; // Fluent e Clássico só existem lá
+    // 0 automático · 1 claro · 2 escuro
+    in property <int> theme-mode: 2;
+    in property <string> version;
+
+    // --- temporizador para dormir ---
+    in property <int> sleep-minutes; // a opção escolhida; 0 = desligado
+    in property <int> sleep-left; // quantos minutos faltam
+    callback set-sleep(int);
+
+    // --- barra de tarefas (mod do Windhawk) ---
+    in property <bool> windhawk;
+    in property <bool> taskbar;
+    in-out property <bool> guide-open;
+    callback toggle-taskbar();
+    callback open-windhawk-site();
+    callback copy-mod();
+
+    // --- recursos online ---
+    in property <bool> online-lyrics;
+    in property <bool> online-covers;
+    in property <int> covers-missing; // álbuns sem capa que dá para procurar
+    in property <bool> covers-busy;
+    in property <string> covers-status;
+    callback open-online();
+    callback toggle-online-lyrics();
+    callback toggle-online-covers();
+    callback drop-lyrics();
+    // Começa, ou para a busca em andamento
+    callback download-covers();
+    callback download-cover-here();
+
+    // --- arquivos do sistema ---
+    callback open-default-apps();
+
+    // --- atalhos ---
+    in property <KeyTips> tips;
+    in property <[KeyGroup]> key-groups;
+    in-out property <bool> keys-open; // a tela de atalhos, dentro de Ajustes
+    in-out property <string> recording; // ação que espera a tecla nova
+    in property <bool> global-keys;
+    // A tecla veio de um campo de texto
+    in-out property <bool> from-text;
+    // texto, ctrl, shift, alt, repetição → a tecla era um atalho
+    callback key(string, bool, bool, bool, bool) -> bool;
+    callback record-key(string, bool, bool, bool);
+    callback reset-keys();
+    callback toggle-global-keys();
+
+    // --- pedidos ---
+    callback toggle();
+    callback next();
+    callback prev();
+    callback seek(float);
+    // Ponteiro (px) dentro da barra de onda; a conta fica em wave::progress_at
+    callback scrub-to(float, float, float);
+    callback scrub-end(bool);
+    callback skip(int);
+    callback toggle-shuffle();
+    callback cycle-repeat();
+    callback set-volume(float);
+    callback toggle-mute();
+    callback set-rate(float);
+    callback favorite-current();
+
+    callback open-view(View);
+    callback open-tab(Tab);
+    callback open-group(int);
+    callback open-playlist(int);
+    callback play-row(int);
+    callback play-all(bool);
+    callback next-order();
+    callback open-menu(int);
+    callback menu-act(MenuAct);
+    callback favorite-row(int);
+    callback open-row-album(int);
+    callback add-current();
+    // Guarda numa playlist tudo o que está na tela aberta
+    callback add-detail();
+    callback search(string);
+    callback remember-search();
+    callback use-search(int);
+    callback remove-search(int);
+    callback clear-searches();
+    callback queue-jump(int);
+    callback queue-remove(int);
+    callback toast-clicked();
+
+    callback toggle-playlist(int);
+    callback create-playlist(string);
+    callback delete-playlist();
+    callback close-detail();
+    callback edit-new();
+    callback edit-open();
+    callback edit-save();
+    callback edit-cancel();
+    callback edit-move(int, int);
+    callback edit-remove(int);
+    callback edit-cover(int);
+    callback pick-filter(string);
+    callback pick-toggle(int);
+
+    callback add-folder();
+    callback remove-folder(int);
+    callback rescan();
+    callback set-look(int);
+    callback set-theme(int);
+
+    callback toggle-eq();
+    callback set-eq-band(int, float);
+    callback set-eq-preamp(float);
+    callback use-eq(string);
+
+    // Algo parado voltou a aparecer: refaz as ondas e o fundo
+    callback wake();
+    callback set-mini(bool);
+    callback toggle-fullscreen();
+    callback drag-window(length, length);
+    callback close();
+}
+
+export global Tip {
+    in-out property <string> text;
+    in-out property <length> x;
+    in-out property <length> y;
+}

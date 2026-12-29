@@ -1,0 +1,134 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { App, KeyRow } from "app.slint";
+import { Pill, Label, Toggle, Icon } from "widgets.slint";
+
+component Row {
+    in property <KeyRow> item;
+    in property <bool> line;
+    property <bool> recording: App.recording == item.id;
+    callback clicked();
+    height: 42px;
+    accessible-role: button;
+    accessible-label: item.name + ". " + (recording ? "Aperte as teclas" : item.spoken);
+    accessible-action-default => { root.clicked(); }
+    if root.line: Rectangle { y: 0; height: 1px; background: Theme.border; }
+    Rectangle {
+        border-radius: Theme.row-radius;
+        background: root.recording ? Theme.accent.with-alpha(14%) : touch.has-hover ? Theme.hover : transparent;
+        border-width: focus.has-focus ? 2px : 0px;
+        border-color: Theme.accent;
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 6px;
+            Label { text: root.item.name; font-size: 13.5px; horizontal-stretch: 1; min-width: 60px; }
+            if root.recording: Text { text: "Aperte as teclas"; font-size: 13px; font-weight: 600; color: Theme.accent-text; vertical-alignment: center; }
+            if !root.recording && root.item.spoken == "sem atalho": Text { text: root.item.spoken; font-size: 13px; color: Theme.text2; vertical-alignment: center; }
+            if !root.recording: HorizontalLayout {
+                spacing: 5px;
+                for cap in root.item.caps: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 26px;
+                        min-width: 28px;
+                        border-radius: 7px;
+                        border-width: 1px;
+                        border-color: Theme.border-strong;
+                        background: Theme.dark ? #ffffff14 : #ffffff;
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            Text { text: cap; font-size: 12.5px; font-weight: 600; color: Theme.text2; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; }
+            reject
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Todos os atalhos; clicar em um e apertar as teclas troca.
+export component ShortcutsView {
+    property <length> side: root.width > 700px ? 28px : 16px;
+    property <length> inner: root.width - 2 * side;
+    property <int> cols: inner >= 760px ? 2 : 1;
+    ScrollView {
+        width: 100%;
+        height: 100%;
+        content-width: self.visible-width;
+        VerticalLayout {
+            width: root.width;
+            padding: 20px;
+            padding-left: root.side;
+            padding-right: root.side;
+            padding-bottom: Theme.dock;
+            spacing: 12px;
+            alignment: start;
+            HorizontalLayout {
+                height: 36px;
+                spacing: 10px;
+                Pill { text: "Voltar"; clicked => { App.recording = ""; App.keys-open = false; } }
+                Label { text: "Atalhos do teclado"; font-size: root.width < 480px ? 14px : 16px; font-weight: 700; horizontal-alignment: center; horizontal-stretch: 1; min-width: 40px; }
+                Pill { text: "Restaurar"; hint: "Restaurar os atalhos originais"; clicked => { App.reset-keys(); } }
+            }
+            Text {
+                text: "As teclas de mídia do teclado (tocar, próxima, anterior e parar) funcionam mesmo com o Prelude minimizado. Os atalhos abaixo valem com a janela do Prelude na frente. Para trocar, clique em um e aperte a nova combinação; Esc desiste.";
+                font-size: 13px;
+                color: Theme.text2;
+                wrap: word-wrap;
+            }
+            for group in App.key-groups: VerticalLayout {
+                spacing: 6px;
+                Text { text: group.name; color: Theme.text; font-size: 15px; font-weight: 700; height: 28px; vertical-alignment: bottom; }
+                Rectangle {
+                    property <int> lines: ceil(group.rows.length / root.cols);
+                    height: self.lines * 42px + 12px;
+                    border-radius: Theme.card-radius;
+                    background: Theme.card;
+                    border-width: 1px;
+                    border-color: Theme.expressive ? transparent : Theme.border;
+                    for item[i] in group.rows: Row {
+                        x: 6px + mod(i, root.cols) * (self.width + 24px);
+                        y: 6px + floor(i / root.cols) * 42px;
+                        width: (root.inner - 12px - (root.cols - 1) * 24px) / root.cols;
+                        item: item;
+                        line: i >= root.cols;
+                        clicked => { App.recording = App.recording == item.id ? "" : item.id; }
+                    }
+                }
+            }
+            if App.windows: VerticalLayout {
+                spacing: 6px;
+                Text { text: "Em qualquer programa"; color: Theme.text; font-size: 15px; font-weight: 700; height: 28px; vertical-alignment: bottom; }
+                Rectangle {
+                    border-radius: Theme.card-radius;
+                    background: Theme.card;
+                    border-width: 1px;
+                    border-color: Theme.expressive ? transparent : Theme.border;
+                    HorizontalLayout {
+                        padding: 15px;
+                        spacing: 13px;
+                        VerticalLayout { alignment: center; Icon { source: Icons.keyboard; size: 20px; color: Theme.accent-text; } }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 2px;
+                            Label { text: "Atalhos globais"; font-size: 13.5px; font-weight: 600; min-width: 60px; }
+                            Text { text: "Ctrl+Alt com espaço ou setas controla a música com outra janela na frente."; font-size: 12px; color: Theme.text2; wrap: word-wrap; min-width: 60px; }
+                        }
+                        VerticalLayout { alignment: center; Toggle { on: App.global-keys; label: "Atalhos globais"; clicked => { App.toggle-global-keys(); } } }
+                    }
+                }
+            }
+        }
+    }
+}

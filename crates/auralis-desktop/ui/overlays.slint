@@ -1,0 +1,120 @@
+// O que aparece por cima da janela.
+import { Theme, Icons } from "theme.slint";
+import { App, View, MenuAct } from "app.slint";
+import { Icon, IconButton, Label, Thumb } from "widgets.slint";
+
+export component Dialog {
+    in property <string> title;
+    in property <string> sub;
+    in property <length> w: 380px;
+    in property <length> h: 440px;
+    callback closed();
+    TouchArea { clicked => { root.closed(); } }
+    Rectangle { background: #00000099; }
+    Rectangle {
+        property <float> t: 0;
+        init => { t = 1; }
+        animate t { duration: 340ms; easing: cubic-bezier(0.22, 1.4, 0.36, 1); }
+        width: min(root.w, root.width - 24px);
+        height: min(root.h, root.height - 24px);
+        y: (parent.height - self.height) / 2 + (1 - t) * 18px;
+        opacity: clamp(t * 1.6, 0, 1);
+        border-radius: Theme.fluent || Theme.classic ? 8px : 26px;
+        backdrop-blur: Theme.blur;
+        background: Theme.menu;
+        border-width: 1px;
+        border-color: Theme.glass ? Theme.edge : Theme.border-strong;
+        TouchArea { }
+        VerticalLayout {
+            padding: 18px;
+            spacing: 12px;
+            HorizontalLayout {
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Label { text: root.title; font-size: 16px; font-weight: 700; }
+                    Label { text: root.sub; font-size: 12px; color: Theme.text2; }
+                }
+                IconButton { icon-size: 15px; icon: Icons.x; label: "Fechar"; clicked => { root.closed(); } }
+            }
+            @children
+        }
+    }
+}
+
+component MenuItem {
+    in property <image> icon;
+    in property <string> text;
+    in property <MenuAct> act;
+    height: 38px;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { App.menu-act(root.act); }
+    Rectangle {
+        border-radius: Theme.fluent || Theme.classic ? 5px : 14px;
+        background: touch.has-hover ? Theme.hover : transparent;
+        border-width: focus.has-focus ? 2px : 0px;
+        border-color: Theme.accent;
+        Icon { x: 12px; source: root.icon; size: 19px; }
+        Label { x: 45px; width: parent.width - 53px; text: root.text; font-size: 13.5px; font-weight: 500; }
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") {
+                App.menu-act(root.act);
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { App.menu-act(root.act); }
+    }
+}
+
+// Opções de uma música, ao lado do "⋮" que a abriu.
+export component SongMenu {
+    TouchArea {
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { App.menu-open = false; } }
+        scroll-event(e) => { App.menu-open = false; accept }
+    }
+    Rectangle {
+        property <float> t: Theme.calm ? 1 : 0;
+        init => { t = 1; }
+        animate t { duration: Theme.calm ? 0ms : 180ms; easing: ease-out; }
+        width: 270px;
+        height: items.preferred-height;
+        x: clamp(App.menu-x - self.width, 12px, max(12px, root.width - self.width - 12px));
+        y: clamp(App.menu-y, 12px, max(12px, root.height - self.height - 12px));
+        opacity: t;
+        border-radius: Theme.menu-radius;
+        backdrop-blur: Theme.blur;
+        background: Theme.menu;
+        border-width: 1px;
+        border-color: Theme.glass ? Theme.edge : Theme.border-strong;
+        TouchArea { }
+        items := VerticalLayout {
+            padding: 8px;
+            HorizontalLayout {
+                padding: 8px;
+                spacing: 12px;
+                Thumb { width: 44px; height: 44px; source: App.menu-track.cover; has: App.menu-track.has-cover; c1: App.menu-track.accent; c2: App.menu-track.accent2; }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 1px;
+                    horizontal-stretch: 1;
+                    Label { text: App.menu-track.title; font-size: 13.5px; font-weight: 600; min-width: 0; }
+                    Label { text: App.menu-track.artist; font-size: 12px; color: Theme.text2; min-width: 0; }
+                }
+            }
+            MenuItem { icon: Icons.queue; text: "Tocar a seguir"; act: MenuAct.next; }
+            MenuItem { icon: Icons.plus; text: "Adicionar à playlist"; act: MenuAct.add; }
+            MenuItem { icon: App.menu-track.favorite ? Icons.heart-fill : Icons.heart; text: App.menu-track.favorite ? "Tirar das favoritas" : "Favoritar"; act: MenuAct.favorite; }
+            MenuItem { icon: Icons.disc; text: "Ir para o álbum"; act: MenuAct.album; }
+            if App.view == View.detail && App.detail-is-playlist: MenuItem { icon: Icons.x; text: "Tirar desta playlist"; act: MenuAct.remove; }
+        }
+    }
+}
+

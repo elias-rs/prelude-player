@@ -1,0 +1,21 @@
+[package]
+name = "auralis-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Regras do Auralis (biblioteca, fila, playlists, letras, paleta), sem interface e sem unsafe"
+
+[features]
+default = ["scan"]
+# Leitura de pastas, tags e capas. No Android quem faz isso é o MediaStore.
+scan = ["tags", "dep:walkdir", "dep:image"]
+# Só a leitura de letras dentro dos arquivos
+tags = ["dep:lofty"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+lofty = { version = "0.26", optional = true }
+walkdir = { version = "2", optional = true }
+image = { version = "0.25", optional = true, default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }

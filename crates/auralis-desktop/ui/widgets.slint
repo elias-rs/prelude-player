@@ -1,0 +1,526 @@
+import { Theme, Icons } from "theme.slint";
+import { App, RepeatMode, Tip } from "app.slint";
+
+export component Icon inherits Image {
+    in property <brush> color: Theme.text2;
+    in property <length> size: 17px;
+    width: size;
+    height: size;
+    colorize: color;
+}
+
+export component Label inherits Text {
+    color: Theme.text;
+    font-size: 13px;
+    overflow: elide;
+    vertical-alignment: center;
+}
+
+// Botão redondo só com ícone. Funciona com mouse, teclado e leitor de tela.
+export component IconButton {
+    in property <image> icon;
+    in property <string> label;
+    in property <length> size: 36px;
+    in property <length> icon-size: 19px;
+    in property <brush> color: active ? Theme.accent-text : on ? Theme.text : Theme.text2;
+    in property <brush> fill: transparent;
+    // Só para o coração: usa a cor da capa
+    in property <bool> active;
+    // Ligado: ícone forte e um ponto embaixo
+    in property <bool> on;
+    // Anterior e próxima: no Expressivo, um bloco quadrado
+    in property <bool> strong;
+    property <bool> tile: strong && Theme.expressive;
+    out property <bool> has-hover: touch.has-hover;
+    callback clicked();
+
+    width: tile ? size + 8px : size;
+    height: tile ? size + 4px : size;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { root.clicked(); }
+
+    body := Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: root.tile ? 13px : Theme.fluent ? 5px : self.height / 2;
+        background: root.tile ? Theme.hover : root.fill;
+        border-width: focus.has-focus ? 2px : 0px;
+        border-color: Theme.accent;
+        transform-scale: touch.pressed ? Theme.press : 1.0;
+        animate transform-scale { duration: 280ms; easing: cubic-bezier(0.3, 1.5, 0.5, 1); }
+
+        Rectangle {
+            border-radius: parent.border-radius;
+            background: Theme.hover;
+            opacity: touch.has-hover ? 1 : 0;
+            animate opacity { duration: Theme.jump ? 0ms : 160ms; }
+        }
+        Icon {
+            source: root.icon;
+            size: root.icon-size;
+            color: root.color;
+        }
+        if root.on: Rectangle {
+            width: 4px;
+            height: 4px;
+            y: parent.height / 2 + root.icon-size / 2 + 3px;
+            border-radius: 2px;
+            background: root.color;
+        }
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    // Tocar/pausar e repetir trocam de nome ao clicar: a dica acompanha.
+    changed label => { if (touch.has-hover) { Tip.text = root.label; } }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => {
+            if (self.has-hover) {
+                Tip.x = root.absolute-position.x + root.width / 2;
+                Tip.y = root.absolute-position.y;
+                Tip.text = root.label;
+            } else if (Tip.text == root.label) {
+                Tip.text = "";
+            }
+        }
+    }
+}
+
+// Play/pause: círculo perfeito, com o halo na cor da música.
+export component PlayButton {
+    in property <length> size: 48px;
+    width: size;
+    height: size;
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: self.height / 2;
+        background: Theme.play;
+        drop-shadow-blur: 30px;
+        drop-shadow-color: Theme.accent2.with-alpha(50%);
+    }
+    Rectangle {
+        border-radius: self.height / 2;
+        background: Theme.play;
+        drop-shadow-blur: 20px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: Theme.accent.with-alpha(62%);
+    }
+    IconButton {
+        size: root.size;
+        icon-size: root.size * 0.44;
+        icon: App.playing ? Icons.pause : Icons.play;
+        label: App.playing ? "Pausar" + App.tips.play : "Tocar" + App.tips.play;
+        color: Theme.on-play;
+        clicked => { App.toggle(); }
+    }
+}
+
+export component RepeatButton inherits IconButton {
+    icon: App.repeat == RepeatMode.one ? Icons.repeat-one : App.repeat == RepeatMode.off ? Icons.repeat-off : Icons.repeat;
+    label: App.repeat == RepeatMode.one ? "Repetindo só esta" + App.tips.repeat : App.repeat == RepeatMode.off ? "Repetição desativada" + App.tips.repeat : "Repetindo todas" + App.tips.repeat;
+    on: App.repeat != RepeatMode.off;
+    clicked => { App.cycle-repeat(); }
+}
+
+export component Pill {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon;
+    in property <bool> primary;
+    in property <bool> selected;
+    in property <bool> danger;
+    // Sem fundo: fichas do equalizador e a ordem da lista
+    in property <bool> quiet;
+    // O botão principal de uma tela
+    in property <bool> big;
+    in property <string> hint: text; // para leitores de tela
+    callback clicked();
+    height: big ? 44px : 34px;
+    horizontal-stretch: 0;
+    min-width: row.min-width;
+    accessible-role: button;
+    accessible-label: hint;
+    accessible-action-default => { root.clicked(); }
+
+    Rectangle {
+        border-radius: root.big && Theme.pill-radius == 17px ? 22px : Theme.pill-radius;
+        background: root.primary ? Theme.play : root.selected ? Theme.selected : root.quiet && !touch.has-hover ? transparent : touch.has-hover && !root.quiet ? Theme.selected : Theme.hover;
+        border-width: focus.has-focus ? 2px : root.selected && !root.quiet ? 1px : 0px;
+        border-color: focus.has-focus ? Theme.accent : Theme.text2;
+        transform-scale: touch.pressed ? (1 + Theme.press) / 2 : 1.0;
+        animate transform-scale { duration: 240ms; easing: cubic-bezier(0.3, 1.5, 0.5, 1); }
+        row := HorizontalLayout {
+            padding-left: root.big ? 24px : root.quiet ? 11px : 15px;
+            padding-right: self.padding-left;
+            spacing: 8px;
+            alignment: center;
+            if root.has-icon: VerticalLayout {
+                alignment: center;
+                Icon {
+                    source: root.icon;
+                    size: 16px;
+                    color: root.primary ? Theme.on-play : root.selected || !root.quiet ? Theme.text : Theme.text2;
+                }
+            }
+            Text {
+                text: root.text;
+                vertical-alignment: center;
+                font-size: 13px;
+                font-weight: root.primary ? 700 : 600;
+                color: root.primary ? Theme.on-play : root.danger ? (Theme.dark ? #FF7D8F : #C2213A) : root.selected || !root.quiet ? Theme.text : Theme.text2;
+            }
+        }
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Capa; sem imagem no arquivo, um disco nas cores da faixa.
+export component Cover inherits Rectangle {
+    in property <image> source;
+    in property <bool> has;
+    in property <color> c1: Theme.accent;
+    in property <color> c2: Theme.accent2;
+    background: has ? Theme.surface3 : @linear-gradient(145deg, c1.mix(#14101a, 0.75), c2.mix(#14101a, 0.35));
+    if root.has: Rectangle {
+        width: 100%;
+        height: 100%;
+        clip: true;
+        border-radius: root.border-radius;
+        Image {
+            width: 100%;
+            height: 100%;
+            source: root.source;
+            image-fit: cover;
+        }
+    }
+    if !root.has: Icon {
+        source: Icons.disc;
+        size: root.width * 0.46;
+        color: #ffffffb0;
+    }
+}
+
+export component Thumb inherits Rectangle {
+    in property <image> source;
+    in property <bool> has;
+    in property <color> c1;
+    in property <color> c2;
+    // Miniaturas já chegam com os cantos arredondados: não é preciso recortar
+    // cada linha da lista na placa de vídeo.
+    if root.has: Image {
+        width: 100%;
+        height: 100%;
+        source: root.source;
+    }
+    if !root.has: Rectangle {
+        border-radius: root.width * 0.24;
+        background: @linear-gradient(145deg, root.c1.mix(#14101a, 0.75), root.c2.mix(#14101a, 0.35));
+        Icon {
+            source: Icons.disc;
+            size: root.width * 0.5;
+            color: #ffffffb0;
+        }
+    }
+}
+
+// A barra de progresso: uma gota só, reta, com a cabeça à direita. A cabeça é o
+// tempo atual e a cauda é o que já tocou. Todo o desenho vem de wave.rs.
+export component Wave {
+    in property <bool> compact;
+    // Só a barra que está à vista manda no tamanho do desenho
+    in property <bool> live: true;
+    // Player minimizado: só ondas sobre um fio, sem gota, e não responde ao toque
+    in property <bool> readonly;
+    // Fundo escuro por baixo, seja qual for o tema (janela quadrada)
+    in property <bool> dark: Theme.dark;
+    // As cores passam aos poucos de uma capa para a outra.
+    property <color> t1: App.tone1;
+    property <color> t2: App.tone2;
+    property <color> t3: App.tone3;
+    property <color> t4: App.tone4;
+    property <color> rim: root.dark ? App.rim-dark : App.rim-light;
+    animate t1, t2, t3, t4, rim { duration: Theme.jump ? 0ms : 480ms; easing: ease-out; }
+    property <bool> held: touch.pressed && App.scrub >= 0;
+    height: compact ? 24px : 32px;
+    horizontal-stretch: 1;
+    accessible-role: slider;
+    accessible-enabled: !root.readonly;
+    accessible-label: "Posição na música";
+    accessible-value: App.elapsed;
+
+    function measure() {
+        if (!root.live) { return; }
+        App.wave-w = root.width / 1px;
+        App.wave-h = root.height / 1px;
+        App.wave-bare = root.readonly;
+    }
+    init => { measure(); }
+    changed width => { measure(); }
+    changed height => { measure(); }
+    changed readonly => { measure(); }
+    changed live => { measure(); App.wake(); }
+
+    // Trilho: só o que ainda falta tocar
+    Rectangle {
+        x: App.head-x * 1px + (root.readonly ? 6px : 0px);
+        y: root.height * (root.readonly ? 0.76 : 0.5) - self.height / 2;
+        width: max(0px, root.width - self.x);
+        height: 3px;
+        border-radius: 1.5px;
+        background: root.dark ? #ffffff33 : #0f172a29;
+    }
+    for layer in [
+        { d: App.wave-fourth, c: root.t4.with-alpha(50%) },
+        { d: App.wave-third, c: root.t3.with-alpha(62%) },
+        { d: App.wave-second, c: root.t2.with-alpha(62%) },
+        { d: App.wave-first, c: root.t1.with-alpha(62%) },
+    ]: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        commands: layer.d;
+        fill: layer.c;
+        stroke-width: 0px;
+    }
+    // Brilho em volta da cabeça. No Slint o degradê circular vai até o canto (1,41 x o raio),
+    // por isso ele termina em 70%: assim a borda some.
+    if !root.readonly: Rectangle {
+        width: App.glow * 2px;
+        height: self.width;
+        x: App.head-x * 1px - self.width / 2;
+        y: (root.height - self.height) / 2;
+        border-radius: self.width / 2;
+        background: @radial-gradient(circle, Theme.accent.with-alpha(80%) 21%, Theme.accent.with-alpha(30%) 42%, Theme.accent.with-alpha(9%) 56%, Theme.accent.with-alpha(0%) 70%);
+    }
+    // Contorno na cor da gota (escuro no tema claro, quase branco no escuro) e, por cima, a gota
+    for layer in [
+        { d: App.wave-rim, c: root.rim },
+        { d: App.wave-core, c: Theme.accent },
+    ]: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        commands: layer.d;
+        fill: layer.c;
+        stroke-width: 0px;
+    }
+    // Balão com o tempo, só enquanto a gota está segurada
+    if root.held: Rectangle {
+        x: App.head-x * 1px - self.width / 2;
+        y: -self.height - 6px;
+        width: time.preferred-width + 20px;
+        height: 26px;
+        border-radius: 13px;
+        background: Theme.text;
+        time := Text {
+            text: App.elapsed;
+            color: Theme.surface;
+            font-size: 12px;
+            font-weight: 700;
+        }
+    }
+    touch := TouchArea {
+        // Área de toque maior que o desenho
+        y: -8px;
+        height: parent.height + 16px;
+        enabled: App.has-track && !root.readonly;
+        mouse-cursor: root.readonly ? default : pointer;
+        moved => { App.scrub-to(self.mouse-x / 1px, root.width / 1px, root.height / 1px); }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                App.scrub-to(self.mouse-x / 1px, root.width / 1px, root.height / 1px);
+            } else if (e.kind == PointerEventKind.up) {
+                App.scrub-end(true);
+            } else if (e.kind == PointerEventKind.cancel) {
+                App.scrub-end(false);
+            }
+        }
+    }
+}
+
+export component Slider {
+    in property <float> value;
+    in property <string> label;
+    callback moved(float);
+    // Área de toque de 36 px; o desenho continua fino
+    height: 36px;
+    accessible-role: slider;
+    accessible-label: label;
+    accessible-value: round(value * 100);
+    Rectangle {
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.border-strong;
+        Rectangle {
+            x: 0;
+            width: parent.width * clamp(root.value, 0, 1);
+            border-radius: 2px;
+            background: Theme.text;
+        }
+    }
+    Rectangle {
+        x: root.value * (root.width - self.width);
+        width: 12px;
+        height: 12px;
+        border-radius: 6px;
+        background: Theme.text;
+        opacity: touch.has-hover || touch.pressed ? 1 : 0;
+        animate opacity { duration: 140ms; }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        moved => { root.moved(clamp(self.mouse-x / root.width, 0, 1)); }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                root.moved(clamp(self.mouse-x / root.width, 0, 1));
+            }
+        }
+        scroll-event(e) => {
+            root.moved(clamp(root.value + (e.delta-y > 0 ? 0.05 : -0.05), 0, 1));
+            accept
+        }
+    }
+}
+
+export component Toggle {
+    in property <bool> on;
+    in property <string> label;
+    callback clicked();
+    width: 40px;
+    height: 22px;
+    accessible-role: switch;
+    accessible-label: label;
+    accessible-checkable: true;
+    accessible-checked: on;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        border-radius: self.height / 2;
+        background: root.on ? Theme.play : Theme.surface3;
+        border-width: focus.has-focus ? 2px : root.on ? 0px : 1px;
+        border-color: focus.has-focus ? Theme.accent : Theme.border-strong;
+        animate background { duration: Theme.jump ? 0ms : 200ms; }
+        Rectangle {
+            x: root.on ? parent.width - self.width - 4px : 4px;
+            width: 14px;
+            height: 14px;
+            border-radius: 7px;
+            background: root.on ? Theme.on-play : Theme.text2;
+            animate x { duration: 220ms; easing: cubic-bezier(0.3, 1.5, 0.5, 1); }
+        }
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    TouchArea {
+        y: (parent.height - self.height) / 2;
+        height: 36px;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Field {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <image> icon;
+    callback edited(string);
+    callback accepted(string);
+    callback cancelled();
+    public function take-focus() { input.focus(); }
+    height: 40px;
+    Rectangle {
+        border-radius: min(Theme.field-radius, self.height / 2);
+        background: Theme.fluent ? Theme.card : Theme.surface2;
+        border-width: 1px;
+        border-color: input.has-focus ? Theme.accent : Theme.border-strong;
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 2px;
+            spacing: 10px;
+            VerticalLayout {
+                alignment: center;
+                Icon { source: root.icon; size: 18px; }
+            }
+            Rectangle {
+                clip: true;
+                horizontal-stretch: 1;
+                if input.text == "": Text {
+                    x: 0;
+                    width: 100%;
+                    height: 100%;
+                    text: root.placeholder;
+                    color: Theme.text3;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                }
+                input := TextInput {
+                    width: 100%;
+                    height: 100%;
+                    color: Theme.text;
+                    selection-background-color: Theme.accent;
+                    selection-foreground-color: Theme.on-accent;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                    single-line: true;
+                    accessible-label: root.placeholder;
+                    edited => { root.edited(self.text); }
+                    accepted => { root.accepted(self.text); }
+                    key-pressed(e) => {
+                        App.from-text = true;
+                        if (e.text == Key.Escape) {
+                            root.cancelled();
+                            return accept;
+                        }
+                        reject
+                    }
+                }
+            }
+            if input.text != "": VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon-size: 14px;
+                    icon: Icons.x;
+                    label: "Limpar";
+                    clicked => {
+                        input.text = "";
+                        root.edited("");
+                        input.focus();
+                    }
+                }
+            }
+        }
+    }
+}

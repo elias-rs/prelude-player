@@ -1,0 +1,22 @@
+target/
+android/.gradle/
+android/.idea/
+android/build/
+android/app/build/
+android/local.properties
+entrega/
+*.jks
+*.keystore
+/dist/
+
+# Segredos e arquivos pessoais: nunca entram no repositório
+.env
+.env.*
+*.pem
+*.p12
+*.pfx
+*.key
+*.bundle
+*.patch
+.vscode/
+.idea/

@@ -1,0 +1,20 @@
+name: Testes
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  rust:
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-24.04, windows-latest] }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev pkg-config libvlc5 vlc-plugin-base
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: clippy }
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked -p auralis-core -p auralis-ffi
+      - run: cargo clippy --locked -p auralis-core -p auralis-ffi -p auralis-desktop -- -D warnings

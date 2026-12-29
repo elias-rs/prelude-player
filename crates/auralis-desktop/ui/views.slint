@@ -1,0 +1,647 @@
+import { ListView, ScrollView, AboutSlint } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { App, View, Tab, Face } from "app.slint";
+import { Icon, IconButton, Label, Pill, Cover, Field, Toggle, Slider } from "widgets.slint";
+import { TrackList, GroupList, GroupGrid } from "lists.slint";
+import { Stage } from "faces.slint";
+import { ShortcutsView } from "shortcuts.slint";
+
+export component Heading inherits Text {
+    color: Theme.text;
+    font-size: 27px;
+    font-family: Theme.title-font;
+    font-weight: Theme.title-weight;
+    overflow: elide;
+    vertical-alignment: center;
+}
+
+// + e coração ao lado do título, como em todo aparelho
+export component MetaLine {
+    in property <bool> short; // só o artista
+    height: 48px;
+    HorizontalLayout {
+        width: min(root.width, 440px);
+        x: (root.width - self.width) / 2;
+        spacing: 8px;
+        VerticalLayout { alignment: center; IconButton { icon-size: 19px; icon: Icons.plus; label: "Adicionar a uma playlist"; clicked => { App.add-current(); } } }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 3px;
+            Label { text: App.has-track ? App.title : "Nada tocando"; font-size: root.short ? 21px : 23px; font-weight: 700; horizontal-alignment: center; min-width: 0; }
+            Label { text: App.has-track ? (root.short ? App.artist : App.artist + " · " + App.album) : "Escolha uma música na biblioteca"; font-size: 15px; color: Theme.text2; horizontal-alignment: center; min-width: 0; }
+        }
+        VerticalLayout { alignment: center; IconButton { icon-size: 19px; icon: App.favorite ? Icons.heart-fill : Icons.heart; label: "Favoritar" + App.tips.favorite; active: App.favorite; clicked => { App.favorite-current(); } } }
+    }
+}
+
+export component PlayerView {
+    // Janela larga: a face abre ao lado da capa. Senão, toma o lugar dela.
+    in property <bool> wide;
+    property <bool> two: wide && App.face != Face.cover;
+    property <bool> alone: App.face == Face.cover || two; // a capa está à vista
+    property <length> pad: self.width > 700px ? 40px : 16px;
+    property <length> gap: 56px;
+    property <length> column: two ? (self.width - 2 * pad - gap) / 2 : min(self.width - 2 * pad, 560px);
+    property <length> top: 44px;
+    property <length> room: self.height - top - 8px;
+    // A capa e o título formam um grupo centralizado na altura.
+    property <length> side: alone ? min(App.fullscreen ? 560px : 310px, column, room - 72px) : room - 62px;
+
+    Rectangle {
+        x: root.two ? root.pad : (root.width - self.width) / 2;
+        y: root.top + (root.room - self.height) / 2;
+        width: root.column;
+        height: root.side + (root.alone ? 68px : 62px);
+        Stage {
+            y: 0;
+            width: 100%;
+            height: root.side;
+            cover-max: root.side;
+            face: root.two ? Face.cover : App.face;
+            verse: 32px;
+        }
+        MetaLine { y: parent.height - self.height; width: 100%; }
+    }
+    if root.two: Rectangle {
+        x: root.pad + root.column + root.gap;
+        y: root.top;
+        width: root.column;
+        height: root.room;
+        Stage { width: 100%; height: 100%; face: App.face; verse: 32px; }
+    }
+    IconButton {
+        x: root.width - self.width - 8px;
+        y: 6px;
+        icon: Icons.fullscreen;
+        label: App.fullscreen ? "Sair da tela cheia" + App.tips.fullscreen : "Tela cheia" + App.tips.fullscreen;
+        on: App.fullscreen;
+        clicked => { App.toggle-fullscreen(); }
+    }
+}
+
+// Aba da biblioteca: só o nome, com um traço embaixo da que está aberta.
+component TabButton {
+    in property <Tab> tab;
+    in property <string> text;
+    property <bool> on: App.tab == root.tab;
+    width: name.preferred-width + (Theme.expressive ? 24px : 20px);
+    height: Theme.expressive ? 34px : 38px;
+    accessible-role: AccessibleRole.tab;
+    accessible-label: text;
+    accessible-item-selectable: true;
+    accessible-item-selected: on;
+    accessible-action-default => { App.open-tab(root.tab); }
+    Rectangle {
+        border-radius: Theme.expressive ? 14px : 8px;
+        background: !Theme.expressive ? transparent : root.on ? Theme.text : touch.has-hover ? Theme.tile.mix(Theme.text, 0.93) : Theme.tile;
+        border-width: focus.has-focus ? 2px : 0px;
+        border-color: Theme.accent;
+    }
+    name := Text {
+        text: root.text;
+        font-size: 13.5px;
+        font-weight: 600;
+        color: root.on && Theme.expressive ? Theme.surface : root.on || touch.has-hover ? Theme.text : Theme.text2;
+    }
+    if root.on && !Theme.expressive: Rectangle {
+        x: 10px;
+        y: parent.height - 6px;
+        width: parent.width - 20px;
+        height: 3px;
+        border-radius: 1.5px;
+        background: Theme.text;
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") {
+                App.open-tab(root.tab);
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { App.open-tab(root.tab); }
+    }
+}
+
+export component EmptyState {
+    in property <string> title;
+    in property <string> text;
+    in property <image> icon: Icons.library;
+    in property <string> action;
+    callback clicked();
+    VerticalLayout {
+        alignment: center;
+        padding-bottom: Theme.dock;
+        spacing: 12px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 68px;
+                height: 68px;
+                border-radius: 24px;
+                background: Theme.accent.with-alpha(14%);
+                Icon { source: root.icon; size: 30px; color: Theme.accent-text; }
+            }
+        }
+        Text { text: root.title; color: Theme.text; font-size: 17px; font-weight: 700; horizontal-alignment: center; }
+        Text { text: root.text; color: Theme.text2; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
+        if root.action != "": HorizontalLayout {
+            alignment: center;
+            Pill { text: root.action; primary: true; clicked => { root.clicked(); } }
+        }
+    }
+}
+
+export component LibraryView {
+    VerticalLayout {
+        padding: 20px;
+        padding-left: root.width > 700px ? 28px : 16px;
+        padding-right: self.padding-left;
+        padding-bottom: 0px;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 10px;
+            Heading { text: "Sua Biblioteca"; horizontal-stretch: 1; }
+            Text {
+                text: App.scanning ? App.scan-status : App.summary;
+                font-size: 13px;
+                color: App.scanning ? Theme.accent-text : Theme.text2;
+                vertical-alignment: center;
+            }
+        }
+        if !App.library-empty: Rectangle {
+            height: 38px;
+            // O nome da primeira aba fica na mesma linha do título.
+            Flickable {
+                x: Theme.expressive ? -4px : -10px;
+                width: parent.width + 20px;
+                content-width: max(self.width, tabs.preferred-width);
+                tabs := HorizontalLayout {
+                    alignment: start;
+                    spacing: Theme.expressive ? 6px : 2px;
+                    TabButton { text: "Músicas"; tab: Tab.tracks; }
+                    TabButton { text: "Álbuns"; tab: Tab.albums; }
+                    TabButton { text: "Artistas"; tab: Tab.artists; }
+                    TabButton { text: "Pastas"; tab: Tab.folders; }
+                    TabButton { text: "Favoritas"; tab: Tab.favorites; }
+                    TabButton { text: "Playlists"; tab: Tab.playlists; }
+                }
+            }
+        }
+        if !App.library-empty && (App.tab == Tab.tracks || App.tab == Tab.favorites) && App.track-count > 0: HorizontalLayout {
+            spacing: 8px;
+            Pill { text: "Tocar"; icon: Icons.play; has-icon: true; primary: true; clicked => { App.play-all(false); } }
+            Pill { text: "Aleatório"; icon: Icons.shuffle; has-icon: true; clicked => { App.play-all(true); } }
+            Rectangle { horizontal-stretch: 1; }
+            Pill { text: App.order-name; hint: "Ordem: " + App.order-name + ". Mudar"; icon: Icons.order; has-icon: true; quiet: true; clicked => { App.next-order(); } }
+        }
+        if !App.library-empty && App.tab == Tab.playlists: HorizontalLayout {
+            alignment: start;
+            Pill { text: "Nova playlist"; icon: Icons.plus; has-icon: true; clicked => { App.edit-new(); } }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            if App.library-empty: EmptyState {
+                title: App.scanning ? "Procurando suas músicas…" : "Sua biblioteca está vazia";
+                text: App.scanning ? App.scan-status : "Escolha a pasta onde ficam as suas músicas.";
+                action: App.scanning ? "" : "Adicionar pasta";
+                clicked => { App.add-folder(); }
+            }
+            if !App.library-empty && (App.tab == Tab.tracks || App.tab == Tab.favorites) && App.track-count > 0: TrackList {
+                width: 100%;
+                height: 100%;
+            }
+            if !App.library-empty && App.tab == Tab.favorites && App.track-count == 0: EmptyState {
+                icon: Icons.heart;
+                title: "Nenhuma favorita ainda";
+                text: "Toque no coração de uma música para guardá-la aqui.";
+            }
+            if !App.library-empty && (App.tab == Tab.albums || App.tab == Tab.artists || App.tab == Tab.playlists) && App.groups.length > 0: GroupGrid {
+                width: 100%;
+                height: 100%;
+            }
+            if !App.library-empty && App.tab == Tab.folders && App.groups.length > 0: GroupList {
+                width: 100%;
+                height: 100%;
+                rows: App.groups;
+                open(i) => { App.open-group(i); }
+            }
+            if !App.library-empty && App.tab == Tab.playlists && App.groups.length == 0: EmptyState {
+                icon: Icons.queue;
+                title: "Nenhuma playlist ainda";
+                text: "Junte músicas do seu jeito, na ordem que quiser.";
+            }
+        }
+    }
+}
+
+export component SearchView {
+    init => { field.take-focus(); }
+    VerticalLayout {
+        padding: 20px;
+        padding-left: root.width > 700px ? 28px : 16px;
+        padding-right: self.padding-left;
+        padding-bottom: 0px;
+        spacing: 14px;
+        Heading { text: "Buscar"; }
+        field := Field {
+            icon: Icons.search;
+            placeholder: "Música, artista, álbum ou pasta";
+            text: App.query;
+            edited(t) => { App.search(t); }
+            accepted(t) => { App.remember-search(); if (App.track-count > 0) { App.play-row(0); } }
+            cancelled => { App.open-view(View.library); }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            if App.query != "" && App.track-count > 0: TrackList { width: 100%; height: 100%; }
+            if App.query != "" && App.track-count == 0: EmptyState {
+                icon: Icons.search;
+                title: "Nada encontrado";
+                text: "Tente só uma parte do nome. Acentos não importam.";
+            }
+            if App.query == "" && App.searches.length > 0: VerticalLayout {
+                alignment: start;
+                spacing: 4px;
+                HorizontalLayout {
+                    padding-bottom: 6px;
+                    Label { text: "Buscas recentes"; font-weight: 700; horizontal-stretch: 1; }
+                    Pill { text: "Limpar"; clicked => { App.clear-searches(); } }
+                }
+                for text[i] in App.searches: Rectangle {
+                    height: 40px;
+                    border-radius: 11px;
+                    background: area.has-hover ? Theme.surface3 : transparent;
+                    area := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { App.use-search(i); }
+                    }
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 8px;
+                        spacing: 12px;
+                        VerticalLayout { alignment: center; Icon { source: Icons.history; size: 18px; } }
+                        Label { text: text; horizontal-stretch: 1; }
+                        VerticalLayout {
+                            alignment: center;
+                            IconButton { icon-size: 14px; icon: Icons.x; label: "Remover"; clicked => { App.remove-search(i); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component Section inherits Text {
+    color: Theme.text;
+    font-size: 15px;
+    font-weight: 700;
+    height: 34px;
+    vertical-alignment: bottom;
+}
+
+// Um grupo de ajustes relacionados
+export component Card inherits Rectangle {
+    border-radius: Theme.card-radius;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.expressive ? transparent : Theme.border;
+    VerticalLayout {
+        padding: 6px;
+        @children
+    }
+}
+
+// Um ajuste: ícone, nome, o estado atual e o controle à direita (ou embaixo,
+// quando a janela é estreita)
+export component Line {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> sub;
+    HorizontalLayout {
+        padding: 9px;
+        spacing: 13px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 36px;
+                height: 36px;
+                border-radius: Theme.fluent ? 6px : Theme.classic ? 8px : 12px;
+                background: Theme.accent.with-alpha(14%);
+                Icon { source: root.icon; size: 18px; color: Theme.accent-text; }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Label { text: root.title; font-size: 13.5px; font-weight: 600; min-width: 60px; }
+            Text { text: root.sub; font-size: 12px; color: Theme.text2; wrap: word-wrap; min-width: 60px; }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            HorizontalLayout { spacing: 8px; alignment: end; @children }
+        }
+    }
+}
+
+// Escolha entre poucas opções, lado a lado
+component Choice {
+    in property <string> label;
+    in property <[string]> names;
+    in property <int> chosen;
+    callback pick(int);
+    height: 36px;
+    accessible-role: radio-group;
+    accessible-label: label;
+    Rectangle {
+        border-radius: Theme.fluent ? 6px : self.height / 2;
+        background: Theme.hover;
+        HorizontalLayout {
+            padding: 3px;
+            for name[i] in root.names: Rectangle {
+                border-radius: Theme.fluent ? 5px : self.height / 2;
+                background: i == root.chosen ? Theme.text : touch.has-hover ? Theme.hover : transparent;
+                border-width: focus.has-focus ? 2px : 0px;
+                border-color: Theme.accent;
+                accessible-role: radio-button;
+                accessible-label: name;
+                accessible-checkable: true;
+                accessible-checked: i == root.chosen;
+                accessible-action-default => { root.pick(i); }
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    Text { text: name; font-size: 12.5px; font-weight: 600; vertical-alignment: center; color: i == root.chosen ? Theme.surface : Theme.text2; }
+                }
+                focus := FocusScope {
+                    focus-on-click: false;
+                    key-pressed(e) => {
+                        if (e.text == Key.Return || e.text == " ") { root.pick(i); return accept; }
+                        reject
+                    }
+                }
+                touch := TouchArea { mouse-cursor: pointer; clicked => { root.pick(i); } }
+            }
+        }
+    }
+}
+
+// Amostra de um visual: um desenho pequeno da janela, nome e descrição
+component Sample {
+    in property <int> look;
+    in property <string> name;
+    in property <string> text;
+    property <bool> on: Theme.look == look;
+    property <color> back: Theme.dark ? #1A1C21 : #F1F2F5;
+    property <length> r: look == 5 ? 7px : look == 4 ? 9px : 20px;
+    accessible-role: radio-button;
+    accessible-label: name + ". " + text;
+    accessible-checkable: true;
+    accessible-checked: on;
+    accessible-action-default => { App.set-look(root.look); }
+    if root.on || focus.has-focus: Rectangle {
+        x: -5px;
+        y: -5px;
+        width: parent.width + 10px;
+        height: 122px;
+        border-radius: root.r + 5px;
+        border-width: 2.5px;
+        border-color: focus.has-focus && !root.on ? Theme.accent : Theme.text;
+    }
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 112px;
+        border-radius: root.r;
+        clip: true;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        background: root.look == 1 ? root.back
+            : root.look == 2 ? @linear-gradient(135deg, root.back.mix(Theme.accent, 0.4) 0%, root.back 55%, root.back.mix(Theme.accent2, 0.5) 100%)
+            : root.look == 3 ? root.back.mix(Theme.accent, 0.88)
+            : root.look == 4 ? (Theme.dark ? @linear-gradient(120deg, #232733 0%, #262230 100%) : @linear-gradient(120deg, #e8eef7 0%, #f3f0f6 100%))
+            : root.look == 5 ? (Theme.dark ? @linear-gradient(180deg, #444a54 0%, #111111 30%) : @linear-gradient(180deg, #cfe0f0 0%, #ffffff 30%))
+            : root.back.mix(Theme.accent, 0.78);
+        // Expressivo: a lista em bloco
+        if root.look == 3: Rectangle { x: 12px; y: 26px; width: parent.width - 86px; height: 74px; border-radius: 14px; background: Theme.hover; }
+        if root.look == 4: Rectangle { x: 12px; y: 20px; width: 20px; height: 46px; border-radius: 4px; background: Theme.hover; }
+        Cover {
+            x: root.look == 3 ? parent.width - self.width - 12px : root.look == 4 ? 46px : root.look == 5 ? 12px : (parent.width - self.width) / 2;
+            y: root.look == 4 ? 20px : root.look == 5 ? 28px : 14px;
+            width: root.look == 4 ? 34px : root.look == 5 ? 38px : 50px;
+            height: self.width;
+            border-radius: root.look == 3 ? 16px : root.look == 1 ? 6px : root.look == 4 ? 5px : root.look == 5 ? 3px : 12px;
+            source: App.cover;
+            has: App.has-cover;
+        }
+        // Andamento
+        Rectangle {
+            x: root.look == 3 ? parent.width - 62px : root.look == 4 ? 46px : root.look == 5 ? 60px : 14px;
+            y: parent.height - self.height - (root.look == 0 || root.look == 2 ? 33px : root.look == 1 ? 26px : root.look == 3 ? 30px : root.look == 4 ? 11px : 60px);
+            width: root.look == 3 ? 50px : parent.width - (root.look == 5 ? 74px : 60px);
+            height: root.look == 4 ? 4px : 5px;
+            border-radius: self.height / 2;
+            background: Theme.accent;
+        }
+        // Barra de controles
+        if root.look != 3: Rectangle {
+            property <bool> flush: root.look == 1 || root.look == 4;
+            x: flush ? 0px : 14px;
+            y: parent.height - self.height - (flush ? 0px : 12px);
+            width: parent.width - 2 * self.x;
+            height: root.look == 4 ? 26px : root.look == 5 ? 14px : 16px;
+            border-radius: flush ? 0px : 8px;
+            border-width: root.look == 2 ? 1px : 0px;
+            border-color: #ffffff90;
+            background: root.look == 5 ? (Theme.dark ? @linear-gradient(180deg, #666666 0%, #1a1a1a 100%) : @linear-gradient(180deg, #ffffff 0%, #b8c8d8 100%))
+                : root.look == 1 ? (Theme.dark ? #26292F : #ffffff) : Theme.dark ? #ffffff30 : #ffffffc0;
+        }
+        if root.look == 4: Rectangle { x: 46px; y: parent.height - 15px; width: parent.width - 60px; height: 4px; border-radius: 2px; background: Theme.accent; }
+    }
+    Text { x: 0; y: 121px; width: 100%; text: root.name; font-size: 14px; font-weight: 700; color: Theme.text; }
+    Text { x: 0; y: 141px; width: 100%; height: 34px; text: root.text; font-size: 12px; color: Theme.text2; wrap: word-wrap; overflow: elide; vertical-alignment: top; }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { App.set-look(root.look); return accept; }
+            reject
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { App.set-look(root.look); } }
+}
+
+export component SettingsView {
+    property <length> side: root.width > 700px ? 28px : 16px;
+    property <length> inner: root.width - 2 * side;
+    // Sem sobrar uma amostra sozinha na última linha
+    property <int> fits: floor((inner + 12px) / 162px);
+    property <int> cols: App.windows ? (fits >= 6 ? 6 : fits >= 3 ? 3 : 2) : fits >= 4 ? 4 : 2;
+    property <[{look: int, name: string, text: string}]> looks: [
+        { look: 0, name: "Vidro", text: "Peças foscas e calmas" },
+        { look: 1, name: "Original", text: "Plano, encaixado nas bordas" },
+        { look: 2, name: "Líquido", text: "Vidro transparente sobre ondas vivas" },
+        { look: 3, name: "Expressivo", text: "Blocos grandes, player à direita" },
+        { look: 4, name: "Fluent", text: "Linhas retas do Windows 11" },
+        { look: 5, name: "Clássico", text: "Janela polida, lista em colunas" },
+    ];
+    property <int> many: App.windows ? 6 : 4;
+    if App.keys-open: ShortcutsView { width: 100%; height: 100%; }
+    ScrollView {
+        visible: !App.keys-open;
+        width: 100%;
+        height: 100%;
+        content-width: self.visible-width;
+        VerticalLayout {
+            width: root.width;
+            padding: 20px;
+            padding-left: root.side;
+            padding-right: root.side;
+            padding-bottom: Theme.dock;
+            spacing: 10px;
+            alignment: start;
+            Heading { text: "Ajustes"; height: 34px; }
+
+            Section { text: "Reprodução"; }
+            Card {
+                Line {
+                    icon: Icons.speed;
+                    title: "Velocidade";
+                    sub: "Vale até você mudar de novo";
+                    Choice {
+                        label: "Velocidade";
+                        property <[float]> rates: [0.75, 1.0, 1.25, 1.5, 2.0];
+                        names: ["0,75×", "1×", "1,25×", "1,5×", "2×"];
+                        chosen: abs(App.rate - 0.75) < 0.01 ? 0 : abs(App.rate - 1) < 0.01 ? 1 : abs(App.rate - 1.25) < 0.01 ? 2 : abs(App.rate - 1.5) < 0.01 ? 3 : abs(App.rate - 2) < 0.01 ? 4 : -1;
+                        pick(i) => { App.set-rate(self.rates[i]); }
+                    }
+                }
+                Line {
+                    icon: Icons.clock;
+                    title: "Temporizador para dormir";
+                    sub: App.sleep-minutes == 0 ? "Desligado" : App.sleep-left <= 1 ? "Para em 1 minuto, baixando o volume" : "Para em " + App.sleep-left + " minutos, baixando o volume";
+                    Choice {
+                        label: "Temporizador para dormir, em minutos";
+                        property <[int]> minutes: [0, 15, 30, 60];
+                        names: ["Não", "15", "30", "60"];
+                        chosen: App.sleep-minutes == 0 ? 0 : App.sleep-minutes == 15 ? 1 : App.sleep-minutes == 30 ? 2 : 3;
+                        pick(i) => { App.set-sleep(self.minutes[i]); }
+                    }
+                }
+                Line {
+                    icon: Icons.eq;
+                    title: "Equalizador";
+                    sub: App.eq-on ? (App.eq-preset != "" ? "Ligado · " + App.eq-preset : "Ligado · personalizado") : "Desligado";
+                    Pill { text: "Abrir"; hint: "Abrir equalizador"; clicked => { if (App.shown != Face.eq) { App.toggle-face(Face.eq); } } }
+                    VerticalLayout { alignment: center; Toggle { on: App.eq-on; label: "Equalizador"; clicked => { App.toggle-eq(); } } }
+                }
+            }
+
+            Section { text: "Biblioteca"; }
+            Card {
+                Line {
+                    icon: Icons.folder;
+                    title: "Pastas de música";
+                    sub: App.scanning ? App.scan-status : App.summary;
+                    Pill { text: "Adicionar"; hint: "Adicionar pasta"; icon: Icons.plus; has-icon: true; clicked => { App.add-folder(); } }
+                    if root.width > 560px: Pill { text: App.scanning ? "Procurando…" : "Procurar de novo"; clicked => { App.rescan(); } }
+                }
+                for path[i] in App.folders: HorizontalLayout {
+                    height: 36px;
+                    padding-left: 58px;
+                    padding-right: 6px;
+                    spacing: 8px;
+                    Label { text: path; font-family: Theme.mono; font-size: 12px; color: Theme.text2; horizontal-stretch: 1; min-width: 40px; }
+                    IconButton { icon-size: 16px; icon: Icons.trash; label: "Remover da biblioteca"; clicked => { App.remove-folder(i); } }
+                }
+                Line {
+                    icon: Icons.lyrics;
+                    title: "Letras";
+                    sub: App.online-lyrics ? "Do computador e, se faltar, da internet" : "Arquivos .lrc ao lado da música ou letra gravada nela";
+                    Pill { text: "Recursos Online"; clicked => { App.open-online(); } }
+                }
+            }
+
+            Section { text: "Aparência"; }
+            Card {
+                Line {
+                    icon: Icons.palette;
+                    title: "Tema";
+                    sub: "As cores acompanham a capa";
+                    // No Linux cada ambiente guarda o tema num lugar: lá a escolha é manual.
+                    if App.windows: Choice { label: "Tema"; names: ["Automático", "Claro", "Escuro"]; chosen: App.theme-mode; pick(i) => { App.set-theme(i); } }
+                    if !App.windows: Choice { label: "Tema"; names: ["Claro", "Escuro"]; chosen: Theme.dark ? 1 : 0; pick(i) => { App.set-theme(i + 1); } }
+                }
+            }
+
+            Section { text: "Interface"; }
+            Rectangle {
+                height: ceil(root.many / root.cols) * 190px;
+                accessible-role: radio-group;
+                accessible-label: "Interface";
+                for s[i] in root.looks: Sample {
+                    visible: i < root.many;
+                    width: (root.inner - (root.cols - 1) * 14px) / root.cols;
+                    height: 178px;
+                    x: mod(i, root.cols) * (self.width + 14px);
+                    y: 6px + floor(i / root.cols) * 190px;
+                    look: s.look;
+                    name: s.name;
+                    text: s.text;
+                }
+            }
+
+            Section { text: App.windows ? "Windows" : "Teclado"; }
+            Card {
+                Line {
+                    icon: Icons.keyboard;
+                    title: "Atalhos do teclado";
+                    sub: App.windows ? "Teclas de mídia, atalhos da janela e globais" : "Teclas de mídia e atalhos da janela";
+                    Pill { text: "Ver e mudar"; hint: "Ver e mudar os atalhos do teclado"; clicked => { App.keys-open = true; } }
+                }
+                if App.windows: Line {
+                    icon: Icons.tracks;
+                    title: "Abrir músicas com o Prelude";
+                    sub: "No Windows, escolha o Prelude para cada formato: os arquivos ganham o ícone dele no Explorador";
+                    Pill { text: "Escolher"; hint: "Escolher os formatos nas configurações do Windows"; clicked => { App.open-default-apps(); } }
+                }
+                if App.windows: Line {
+                    icon: Icons.layers;
+                    title: "Barra de tarefas com o Windhawk";
+                    sub: !App.windhawk ? "Capa, ondas e controles na barra de tarefas. Precisa do Windhawk, um programa gratuito e à parte"
+                        : App.taskbar ? "Ligado: o Prelude aparece ao lado do relógio, com o mod instalado" : "Desligado";
+                    if !App.windhawk: Pill { text: "Abrir o site"; hint: "Abrir o site do Windhawk"; clicked => { App.open-windhawk-site(); } }
+                    if App.windhawk: Pill { text: "Instalar o mod"; hint: "Como instalar o mod do Prelude"; clicked => { App.guide-open = true; } }
+                    if App.windhawk: VerticalLayout { alignment: center; Toggle { on: App.taskbar; label: "Mostrar na barra de tarefas"; clicked => { App.toggle-taskbar(); } } }
+                }
+            }
+
+            Section { text: "Sobre"; }
+            Card {
+                Line { icon: Icons.info; title: "Prelude Player " + App.version; sub: App.engine; if root.width > 560px: AboutSlint { height: 60px; width: 120px; } }
+            }
+            HorizontalLayout {
+                padding: 8px;
+                padding-top: 20px;
+                padding-bottom: 12px;
+                spacing: 16px;
+                alignment: start;
+                Image { width: 64px; height: 64px; source: @image-url("../assets/prelude.png"); }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    Text { text: "Prelude Player"; color: Theme.text; font-size: 17px; font-weight: 700; }
+                    Text { text: "Suas músicas, no seu aparelho"; color: Theme.text2; font-size: 13px; }
+                }
+            }
+        }
+    }
+}

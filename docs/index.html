@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-tema="escuro">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prelude Player: experimente no navegador</title>
+<link rel="icon" href="./imagens/icone.svg"><link rel="stylesheet" href="./prancheta/estilo.css"><link rel="stylesheet" href="./prancheta/classico.css"><link rel="stylesheet" href="./prancheta/visuais.css">
+</head>
+<body>
+<header id="apresenta"><img src="./imagens/icone.svg" alt=""><div><h1>Prelude Player</h1><p>Prancheta de design: experimente a interface antes de baixar. As músicas são de exemplo e não têm som.</p></div><a class="pilula leve" data-gh="">Código</a><a class="pilula" data-gh="/releases/latest">Baixar</a></header>
+<nav id="barra" aria-label="Versões">
+  <div><button data-a="disp:celular">Celular</button><button data-a="disp:tablet">Tablet</button><button data-a="disp:windows">Windows</button><button data-a="disp:widget">Widget</button></div>
+  <div id="orient" hidden><button data-a="orient:deitado">Deitado</button><button data-a="orient:pe">Em pé</button></div>
+  <div id="visual"><button data-a="visual:vidro">Vidro</button><button data-a="visual:original">Original</button><button data-a="visual:liquido">Líquido</button><button data-a="visual:expressivo">Expressivo</button><button data-a="visual:fluent">Fluent</button><button data-a="visual:classico">Clássico</button></div>
+  <div id="tam" hidden><button data-a="jan:g">Janela inteira</button><button data-a="jan:m">Média</button><button data-a="jan:e">Estreita</button><button data-a="jan:q">Quadrada</button></div>
+  <div><button data-a="tema:auto">Automático</button><button data-a="tema:claro">Claro</button><button data-a="tema:escuro">Escuro</button></div>
+</nav>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><radialGradient id="halo"><stop offset=".3" style="stop-color:var(--c1);stop-opacity:.8"/><stop offset=".6" style="stop-color:var(--c1);stop-opacity:.3"/><stop offset=".8" style="stop-color:var(--c1);stop-opacity:.09"/><stop offset="1" style="stop-color:var(--c1);stop-opacity:0"/></radialGradient></svg><div id="area"><div id="aparelho"></div><p id="dica" hidden>Puxe o canto de baixo da janela para mudar o tamanho.</p></div>
+<script>
+// Os botões levam ao repositório certo, mesmo em uma cópia (fork) publicada por outra pessoa.
+{ const [dono, casa] = location.hostname.split('.'), pasta = location.pathname.split('/')[1];
+  document.querySelectorAll('[data-gh]').forEach((a) => { if (casa === 'github' && pasta) a.href = `https://github.com/${dono}/${pasta}${a.dataset.gh}`; else a.hidden = true; }); }
+</script>
+<script type="module" src="./prancheta/app.js"></script>
+</body>
+</html>

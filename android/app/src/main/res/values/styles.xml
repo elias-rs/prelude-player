@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Auralis" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/surface</item>
+    </style>
+    <color name="surface">#111318</color>
+    <color name="abertura">#F1F2F5</color>
+    <string name="tocando_agora">Tocando agora</string>
+</resources>

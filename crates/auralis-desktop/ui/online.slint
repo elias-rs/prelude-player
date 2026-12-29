@@ -1,0 +1,70 @@
+// Recursos Online: o que o Prelude pode buscar na internet, e só se a pessoa ligar.
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { App } from "app.slint";
+import { Pill, Toggle } from "widgets.slint";
+import { Heading, Section, Card, Line } from "views.slint";
+
+export component OnlineView {
+    property <length> side: root.width > 700px ? 28px : 16px;
+    ScrollView {
+        width: 100%;
+        height: 100%;
+        content-width: self.visible-width;
+        VerticalLayout {
+            width: root.width;
+            padding: 20px;
+            padding-left: root.side;
+            padding-right: root.side;
+            padding-bottom: Theme.dock;
+            spacing: 10px;
+            alignment: start;
+            Heading { text: "Recursos Online"; height: 34px; }
+            Text {
+                text: "O que está no seu computador vem sempre primeiro. O que chega da internet fica guardado no Prelude e funciona depois sem conexão. Seus arquivos de música não são alterados.";
+                color: Theme.text2;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+
+            Section { text: "Letras"; }
+            Card {
+                Line {
+                    icon: Icons.lyrics;
+                    title: "Buscar a letra que falta";
+                    sub: App.online-lyrics ? "Ligado: procura quando a música toca e não tem letra" : "Desligado: só as letras do seu computador";
+                    VerticalLayout { alignment: center; Toggle { on: App.online-lyrics; label: "Buscar a letra que falta"; clicked => { App.toggle-online-lyrics(); } } }
+                }
+                if App.lyrics-online: Line {
+                    icon: Icons.tracks;
+                    title: App.title;
+                    sub: "A letra desta música veio da internet";
+                    Pill { text: "Tirar"; hint: "Letra errada: tirar"; clicked => { App.drop-lyrics(); } }
+                }
+            }
+
+            Section { text: "Capas de álbuns"; }
+            Card {
+                Line {
+                    icon: Icons.disc;
+                    title: App.covers-missing == 0 ? "Nenhum álbum sem capa" : App.covers-missing == 1 ? "1 álbum sem capa" : App.covers-missing + " álbuns sem capa";
+                    sub: App.covers-status != "" ? App.covers-status : "Procura pelo nome do álbum e do artista gravados nas músicas";
+                    if App.covers-busy || App.covers-missing > 0: Pill { text: App.covers-busy ? "Parar" : "Baixar capas"; primary: !App.covers-busy; clicked => { App.download-covers(); } }
+                }
+                Line {
+                    icon: Icons.history;
+                    title: "Baixar sozinho";
+                    sub: "Quando aparecer um álbum novo sem capa";
+                    VerticalLayout { alignment: center; Toggle { on: App.online-covers; label: "Baixar capas sozinho"; clicked => { App.toggle-online-covers(); } } }
+                }
+            }
+
+            Section { text: "De onde vem"; }
+            Card {
+                Line { icon: Icons.globe; title: "LRCLIB"; sub: "Letras, muitas delas no tempo da música. Acervo aberto, sem cadastro"; }
+                Line { icon: Icons.globe; title: "MusicBrainz e Cover Art Archive"; sub: "Dados e capas de álbuns, mantidos por voluntários e pelo Internet Archive"; }
+                Line { icon: Icons.info; title: "O que sai do computador"; sub: "Só o nome da música, do artista e do álbum. Nada sobre você, e nada enquanto estiver tudo desligado"; }
+            }
+        }
+    }
+}

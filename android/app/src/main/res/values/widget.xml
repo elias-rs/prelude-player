@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="w_fundo">#F6FBFB</color>
+    <color name="w_tinta">#14161B</color>
+    <color name="w_tinta2">#535966</color>
+    <color name="w_sobre">#FFFFFF</color>
+    <string name="widget_nome">Tocando agora</string>
+    <string name="widget_sobre">A música que toca, os botões e, no tamanho maior, a fila</string>
+</resources>

@@ -1,0 +1,352 @@
+// O palco: capa, fila, letra e equalizador no mesmo espaço. O mesmo conteúdo
+// serve à tela Tocando e ao painel lateral da biblioteca.
+import { ListView, ComboBox } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { App, Face } from "app.slint";
+import { Icon, IconButton, Label, Cover, Thumb, Toggle, Pill } from "widgets.slint";
+
+// Troca de face: surge crescendo de 95% em 420 ms.
+component Enter {
+    property <float> t: Theme.calm ? 1 : 0;
+    init => { t = 1; }
+    animate t { duration: Theme.calm || Theme.jump ? 0ms : 420ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        opacity: root.t;
+        transform-scale: 0.95 + 0.05 * root.t;
+        @children
+    }
+}
+
+component CoverFace {
+    in property <length> max;
+    property <length> side: min(self.width, self.height, max);
+    Rectangle {
+        width: root.side;
+        height: root.side;
+        transform-scale: App.playing ? 1 : 0.95;
+        animate transform-scale { duration: Theme.calm || Theme.jump ? 0ms : 500ms; easing: cubic-bezier(0.3, 1.5, 0.5, 1); }
+        Rectangle {
+            border-radius: Theme.art-radius;
+            background: Theme.surface3;
+            drop-shadow-blur: 44px;
+            drop-shadow-color: Theme.accent.with-alpha(42%);
+        }
+        Rectangle {
+            border-radius: Theme.art-radius;
+            background: Theme.surface3;
+            drop-shadow-blur: 34px;
+            drop-shadow-offset-y: 16px;
+            drop-shadow-color: #00000088;
+        }
+        Cover {
+            width: 100%;
+            height: 100%;
+            border-radius: Theme.art-radius;
+            source: App.cover;
+            has: App.has-cover;
+        }
+    }
+}
+
+// Três barrinhas na música que toca. Só se mexem com o som.
+component Bars {
+    width: 15px;
+    height: 14px;
+    for i in 3: Rectangle {
+        x: i * 6px;
+        width: 3px;
+        height: parent.height * (App.playing && !Theme.calm ? 0.35 + 0.65 * abs(sin((App.beat * 106 + i * 62) * 1deg)) : 0.35);
+        y: parent.height - self.height;
+        border-radius: 1.5px;
+        background: Theme.accent-text;
+    }
+}
+
+component QueueFace {
+    in property <length> header-pad;
+    VerticalLayout {
+        HorizontalLayout {
+            height: 34px;
+            padding-left: 8px;
+            padding-right: 8px + root.header-pad;
+            Label { text: "Fila"; font-size: 17px; font-weight: 700; horizontal-stretch: 1; }
+            Label { text: App.queue-count == 0 ? "" : (App.queue-position + 1) + " de " + App.queue-count; color: Theme.text2; }
+        }
+        if App.queue-count == 0: Text {
+            text: "A fila está vazia";
+            color: Theme.text2;
+            vertical-stretch: 1;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if App.queue-count > 0: list := ListView {
+            property <length> step: 48px;
+            property <bool> placed;
+            property <length> seen: self.visible-height;
+            // Abre já na música que toca, no meio da lista.
+            function place() {
+                if (!self.placed && self.visible-height > self.step) {
+                    self.placed = true;
+                    self.content-y = -clamp(App.queue-position * self.step - (self.visible-height - self.step) / 2,
+                        0px, max(0px, App.queue-count * self.step - self.visible-height));
+                }
+            }
+            init => { place(); }
+            changed seen => { place(); }
+            for item[i] in App.queue: Rectangle {
+                height: 48px;
+                border-radius: Theme.row-radius;
+                background: item.current ? Theme.accent.with-alpha(17%) : touch.has-hover || remove.has-hover ? Theme.hover : transparent;
+                accessible-role: button;
+                accessible-label: item.title + ", " + item.artist;
+                accessible-action-default => { App.queue-jump(i); }
+                touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { App.queue-jump(i); }
+                }
+                HorizontalLayout {
+                    padding-left: 6px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        Thumb { width: 38px; height: 38px; source: item.cover; has: item.has-cover; c1: item.accent; c2: item.accent2; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 1px;
+                        horizontal-stretch: 1;
+                        Label { text: item.title; font-size: 13.5px; font-weight: 600; min-width: 20px; color: item.current ? Theme.accent-text : Theme.text; }
+                        Label { text: item.artist; font-size: 12px; color: Theme.text2; min-width: 20px; }
+                    }
+                    if item.current: VerticalLayout { alignment: center; Bars { } }
+                    if !item.current: Label { text: item.duration; font-size: 12px; color: Theme.text2; }
+                    Rectangle {
+                        width: 36px;
+                        remove := IconButton {
+                            visible: !item.current;
+                            y: (parent.height - self.height) / 2;
+                            icon-size: 13px;
+                            icon: Icons.x;
+                            label: "Tirar da fila";
+                            clicked => { App.queue-remove(i); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Verse inherits Text {
+    wrap: word-wrap;
+    horizontal-alignment: center;
+    color: Theme.text;
+    font-weight: 700;
+}
+
+// O verso cantado no meio; o anterior e o próximo menores e apagados. O Slint
+// não desfoca texto: vale a opção sem desfoque do projeto (35% e menor).
+component Verses {
+    in property <length> size;
+    property <int> line: App.lyrics-line;
+    property <float> t: Theme.calm ? 1 : 0;
+    init => { t = 1; }
+    animate t { duration: Theme.calm || Theme.jump ? 0ms : 500ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    VerticalLayout {
+        y: (1 - root.t) * 28px;
+        width: 100%;
+        height: 100%;
+        padding: 8px;
+        alignment: center;
+        spacing: clamp(root.height * 0.05, 18px, 40px);
+        opacity: 0.2 + 0.8 * root.t;
+        Verse { text: root.line > 0 ? App.lyrics[root.line - 1] : " "; font-size: root.size * 0.82; opacity: 0.35; }
+        Verse { text: root.line < 0 || App.lyrics[root.line] == "" ? "♪" : App.lyrics[root.line]; font-size: root.size; }
+        Verse { text: root.line + 1 < App.lyrics.length ? App.lyrics[root.line + 1] : " "; font-size: root.size * 0.82; opacity: 0.35; }
+    }
+}
+
+component LyricsFace {
+    in property <length> verse;
+    accessible-role: text;
+    accessible-label: "Letra da música";
+    if App.lyrics.length == 0: VerticalLayout {
+        alignment: center;
+        spacing: 8px;
+        padding: 24px;
+        Text { text: "Sem letra"; color: Theme.text; font-size: 17px; font-weight: 700; horizontal-alignment: center; }
+        Text {
+            text: App.lyrics-note != "" ? App.lyrics-note : App.online-lyrics ? "Coloque um arquivo .lrc com o mesmo nome ao lado da música." : "Coloque um arquivo .lrc ao lado da música, ou deixe o Prelude procurar na internet.";
+            color: Theme.text2;
+            font-size: 13px;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+        }
+        if App.has-track && !App.online-lyrics: HorizontalLayout {
+            alignment: center;
+            padding-top: 6px;
+            Pill { text: "Procurar na internet"; icon: Icons.globe; has-icon: true; clicked => { App.toggle-online-lyrics(); } }
+        }
+    }
+    // Um componente novo a cada verso, para a subida recomeçar.
+    if App.lyrics-synced && App.lyrics.length > 0 && mod(App.lyrics-line + 2, 2) == 0: Verses { width: 100%; height: 100%; size: root.verse; }
+    if App.lyrics-synced && App.lyrics.length > 0 && mod(App.lyrics-line + 2, 2) == 1: Verses { width: 100%; height: 100%; size: root.verse; }
+    if !App.lyrics-synced && App.lyrics.length > 0: Flickable {
+        width: 100%;
+        height: 100%;
+        content-height: max(self.height, whole.preferred-height);
+        whole := VerticalLayout {
+            width: parent.width;
+            padding: 12px;
+            padding-right: 40px;
+            padding-left: 40px;
+            spacing: 10px;
+            alignment: start;
+            for text in App.lyrics: Text {
+                text: text;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+                color: Theme.text;
+                font-size: 15px;
+                font-weight: 600;
+            }
+        }
+    }
+}
+
+// Uma faixa do equalizador: a gota da barra de tempo, em pé.
+component Band {
+    in property <float> value; // -12 a +12 dB
+    in property <string> label;
+    in property <string> name: label + " hertz";
+    in property <bool> enabled;
+    callback moved(float);
+    horizontal-stretch: 1;
+    preferred-width: 24px;
+    min-width: 0px;
+    accessible-role: slider;
+    accessible-label: name;
+    accessible-value: round(value) + " dB";
+    accessible-value-minimum: -12;
+    accessible-value-maximum: 12;
+    accessible-value-step: 1;
+    accessible-action-increment => { root.moved(min(12, root.value + 1)); }
+    accessible-action-decrement => { root.moved(max(-12, root.value - 1)); }
+    VerticalLayout {
+        spacing: 5px;
+        slot := Rectangle {
+            vertical-stretch: 1;
+            property <float> t: (clamp(root.value, -12, 12) + 12) / 24;
+            property <float> w: self.width / 1px;
+            property <float> h: self.height / 1px;
+            property <float> top: 8 + (1 - t) * (h - 16);
+            border-radius: 8px;
+            border-width: focus.has-focus ? 2px : 0px;
+            border-color: Theme.accent;
+            Rectangle { width: 3px; border-radius: 1.5px; background: Theme.dark ? #ffffff24 : #14161b1f; }
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: slot.w;
+                viewbox-height: slot.h;
+                stroke-width: 0px;
+                fill: root.enabled ? Theme.accent : Theme.text3;
+                opacity: root.enabled ? 1 : 0.55;
+                // Cabeça redonda e cauda afinando até a base
+                MoveTo { x: slot.w / 2 - 7.4; y: slot.top + 3; }
+                ArcTo { x: slot.w / 2 + 7.4; y: slot.top + 3; radius-x: 8; radius-y: 8; large-arc: true; sweep: true; }
+                CubicTo {
+                    control-1-x: slot.w / 2 + 5; control-1-y: slot.top + 3 + (slot.h - slot.top - 3) * 0.18;
+                    control-2-x: slot.w / 2 + 1.6; control-2-y: slot.top + 3 + (slot.h - slot.top - 3) * 0.4;
+                    x: slot.w / 2; y: slot.h;
+                }
+                CubicTo {
+                    control-1-x: slot.w / 2 - 1.6; control-1-y: slot.top + 3 + (slot.h - slot.top - 3) * 0.4;
+                    control-2-x: slot.w / 2 - 5; control-2-y: slot.top + 3 + (slot.h - slot.top - 3) * 0.18;
+                    x: slot.w / 2 - 7.4; y: slot.top + 3;
+                }
+                Close { }
+            }
+            focus := FocusScope {
+                focus-on-click: false;
+                key-pressed(e) => {
+                    if (e.text == Key.UpArrow) { root.moved(min(12, round(root.value) + 1)); return accept; }
+                    if (e.text == Key.DownArrow) { root.moved(max(-12, round(root.value) - 1)); return accept; }
+                    reject
+                }
+            }
+            TouchArea {
+                mouse-cursor: ns-resize;
+                function go() { root.moved(clamp(round((0.5 - (self.mouse-y - 8px) / (self.height - 16px)) * 24), -12, 12)); }
+                moved => { go(); }
+                pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { go(); } }
+                double-clicked => { root.moved(0); }
+            }
+        }
+        Text { text: (round(root.value) > 0 ? "+" : "") + round(root.value); font-size: 12px; font-weight: 700; color: Theme.text; horizontal-alignment: center; }
+        // O nome pode passar um pouco da coluna: "Geral" é mais largo que as frequências.
+        Rectangle {
+            height: name-text.preferred-height;
+            name-text := Text { width: self.preferred-width; text: root.label; font-size: 12px; color: Theme.text2; }
+        }
+    }
+}
+
+component EqFace {
+    in property <length> header-pad;
+    in property <bool> top;
+    VerticalLayout {
+        alignment: root.top ? start : center;
+        spacing: 8px;
+        HorizontalLayout {
+            height: 36px;
+            padding-left: 8px;
+            padding-right: 8px + root.header-pad;
+            Label { text: "Equalizador"; font-size: 17px; font-weight: 700; horizontal-stretch: 1; }
+            VerticalLayout { alignment: center; Toggle { on: App.eq-on; label: "Equalizador"; clicked => { App.toggle-eq(); } } }
+        }
+        // Sem altura, ficam só a chave e as faixas
+        if root.height > 236px: HorizontalLayout {
+            alignment: start;
+            spacing: 2px;
+            for i in 4: Pill { quiet: true; text: App.eq-ready[i]; selected: App.eq-on && App.eq-preset == self.text; clicked => { App.use-eq(self.text); } }
+        }
+        if root.height > 236px: HorizontalLayout {
+            alignment: space-between;
+            Pill { quiet: true; text: App.eq-ready[4]; selected: App.eq-on && App.eq-preset == self.text; clicked => { App.use-eq(self.text); } }
+            ComboBox {
+                width: 160px;
+                height: 32px;
+                model: App.eq-presets;
+                property <int> chosen: App.eq-preset-index;
+                init => { self.current-index = self.chosen; }
+                changed chosen => { self.current-index = self.chosen; }
+                selected(name) => { App.use-eq(name); }
+            }
+        }
+        HorizontalLayout {
+            height: clamp(root.height - (root.height > 236px ? 130px : 46px), 70px, 226px);
+            Band { label: "Geral"; name: "Volume geral"; value: App.eq-preamp; enabled: App.eq-on; moved(v) => { App.set-eq-preamp(v); } }
+            for v[i] in App.eq-bands: Band {
+                label: App.eq-labels[i];
+                value: v;
+                enabled: App.eq-on;
+                moved(v) => { App.set-eq-band(i, v); }
+            }
+        }
+    }
+}
+
+export component Stage {
+    in property <Face> face;
+    in property <length> cover-max: 310px;
+    in property <length> verse: 20px;
+    // No painel lateral: espaço para o X e o equalizador encostado no alto
+    in property <bool> panel;
+    if root.face == Face.cover: Enter { width: 100%; height: 100%; CoverFace { width: 100%; height: 100%; max: root.cover-max; } }
+    if root.face == Face.queue: Enter { width: 100%; height: 100%; QueueFace { width: 100%; height: 100%; header-pad: root.panel ? 32px : 0px; } }
+    if root.face == Face.lyrics: Enter { width: 100%; height: 100%; LyricsFace { width: 100%; height: 100%; verse: root.verse; } }
+    if root.face == Face.eq: Enter { width: 100%; height: 100%; EqFace { width: 100%; height: 100%; top: root.panel; header-pad: root.panel ? 32px : 0px; } }
+}

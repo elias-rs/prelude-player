@@ -1,0 +1,423 @@
+// Visual Clássico (só Windows): janela polida, árvore à esquerda e a lista em
+// colunas, agrupada por álbum. Desenho próprio, com a gota e as cores da capa.
+import { ListView } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { App, View, Tab, RepeatMode, TrackRow, Face } from "app.slint";
+import { Icon, IconButton, RepeatButton, Label, Cover, Thumb, Wave, Slider, Field } from "widgets.slint";
+import { GroupList, GroupGrid } from "lists.slint";
+import { PlayerView, SettingsView } from "views.slint";
+import { DetailView, EditView } from "playlist.slint";
+import { OnlineView } from "online.slint";
+import { FaceButton, SidePanel } from "shell.slint";
+
+// O brilho que corre pela parte de cima de tudo o que é polido
+global Gloss {
+    out property <brush> shine: Theme.dark
+        ? @linear-gradient(180deg, #ffffff48 0%, #ffffff17 48%, #ffffff00 50%, #ffffff10 100%)
+        : @linear-gradient(180deg, #ffffff80 0%, #ffffff30 48%, #ffffff00 50%, #ffffff24 100%);
+    out property <brush> head: Theme.dark
+        ? @linear-gradient(180deg, #2c3037 0%, #20242A 100%) : @linear-gradient(180deg, #ffffff 0%, #E8EEF5 100%);
+    out property <brush> chosen: @linear-gradient(180deg, Theme.accent.with-alpha(14%) 0%, Theme.accent.with-alpha(30%) 100%);
+    out property <color> paper: Theme.dark ? #16181C : #FBFCFE;
+    out property <color> line: Theme.dark ? #ffffff17 : #14161b17;
+}
+
+component TopTab {
+    in property <string> text;
+    in property <bool> on;
+    callback clicked();
+    width: name.preferred-width + 36px;
+    accessible-role: AccessibleRole.tab;
+    accessible-label: text;
+    accessible-item-selectable: true;
+    accessible-item-selected: on;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        border-bottom-left-radius: 9px;
+        border-bottom-right-radius: 9px;
+        border-width: root.on || focus.has-focus ? 1px : 0px;
+        border-color: focus.has-focus ? Theme.accent : #ffffff40;
+        background: root.on ? @linear-gradient(180deg, Theme.accent.with-alpha(55%) 0%, Theme.accent.with-alpha(24%) 50%, Theme.accent.with-alpha(44%) 100%)
+            : touch.has-hover ? #ffffff2e : transparent;
+        name := Text { text: root.text; font-weight: 600; color: Theme.text; }
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; }
+            reject
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Node {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> on;
+    callback clicked();
+    height: 28px;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        border-radius: 5px;
+        background: root.on ? Gloss.chosen : touch.has-hover ? Theme.hover : transparent;
+        border-width: focus.has-focus ? 2px : 0px;
+        border-color: Theme.accent;
+        Icon { x: 24px; source: root.icon; size: 15px; color: root.on ? Theme.accent-text : Theme.text2; }
+        Label { x: 47px; width: parent.width - self.x - 6px; text: root.text; }
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; }
+            reject
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component NodeTitle {
+    in property <string> text;
+    in property <image> icon;
+    height: 28px;
+    Icon { x: 8px; source: root.icon; size: 15px; }
+    Label { x: 31px; width: parent.width - 37px; text: root.text; font-weight: 700; }
+}
+
+component Column inherits Text { font-size: 12px; color: Theme.text2; vertical-alignment: center; }
+
+component Columns {
+    in property <bool> media; // sem a coluna do artista
+    in property <bool> tight;
+    property <length> card: tight ? 74px : 210px;
+    property <length> artist: media || tight ? 0px : clamp(root.width * 0.2, 100px, 190px);
+    VerticalLayout {
+        Rectangle {
+            height: 28px;
+            background: Gloss.head;
+            Rectangle { y: parent.height - 1px; height: 1px; background: Gloss.line; }
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 22px;
+                Column { width: root.card; text: "Álbum"; }
+                Rectangle { width: 34px; }
+                Column { horizontal-stretch: 1; text: "Título"; }
+                Column { width: 64px; text: "Duração"; }
+                if root.artist > 0px: Column { width: root.artist; text: "Artista"; }
+                Rectangle { width: 34px; }
+            }
+        }
+        ListView {
+            vertical-stretch: 1;
+            for item[i] in App.tracks: Rectangle {
+                property <bool> first: item.index == 0;
+                property <bool> last: item.index == item.count - 1;
+                property <length> top: first ? 12px : 0px;
+                // Álbum com menos de 3 faixas: a última linha completa a altura da capa.
+                height: top + 28px + (last ? 12px + max(0, 3 - item.count) * 28px : 0px);
+                // A ficha do álbum é desenhada em fatias, uma por linha, para não
+                // sumir de repente quando a primeira linha sai da tela.
+                if item.index < 3: Rectangle {
+                    x: 14px;
+                    y: 0;
+                    width: root.card;
+                    height: 100%;
+                    clip: true;
+                    property <length> shift: 12px - item.index * 28px - (item.index > 0 ? 12px : 0px);
+                    Thumb { x: 0; y: parent.shift; width: root.tight ? 58px : 74px; height: self.width; source: item.cover; has: item.has-cover; c1: item.accent; c2: item.accent2; }
+                    if !root.tight: Label { x: 84px; y: parent.shift; width: parent.width - 96px; height: 18px; text: item.album; font-size: 12.5px; font-weight: 700; }
+                    if !root.tight: Label { x: 84px; y: parent.shift + 18px; width: parent.width - 96px; height: 16px; text: item.artist; font-size: 12px; color: Theme.text2; }
+                    if !root.tight: Label { x: 84px; y: parent.shift + 34px; width: parent.width - 96px; height: 16px; text: item.year; font-size: 12px; color: Theme.text2; }
+                    TouchArea { mouse-cursor: pointer; clicked => { App.open-row-album(i); } }
+                }
+                if last && i < App.track-count - 1: Rectangle { x: 14px; y: parent.height - 1px; width: parent.width - 28px; height: 1px; background: Gloss.line; }
+                Rectangle {
+                    x: 14px + root.card;
+                    y: top;
+                    width: parent.width - self.x - 22px;
+                    height: 28px;
+                    border-radius: 5px;
+                    background: item.current ? Gloss.chosen : touch.has-hover || like.has-hover ? Theme.hover : transparent;
+                    accessible-role: button;
+                    accessible-label: item.title + ", " + item.artist;
+                    accessible-action-default => { App.play-row(i); }
+                    touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { App.play-row(i); }
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.up && e.button == PointerEventButton.right) {
+                                App.menu-x = self.absolute-position.x + self.mouse-x + 200px;
+                                App.menu-y = self.absolute-position.y + self.mouse-y;
+                                App.open-menu(i);
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        Column { width: 34px; text: item.index + 1; horizontal-alignment: center; }
+                        Label { horizontal-stretch: 1; min-width: 0; text: item.title; font-weight: item.current ? 600 : 400; color: item.current ? Theme.accent-text : Theme.text; }
+                        Label { width: 64px; text: item.duration; }
+                        if root.artist > 0px: Label { width: root.artist; text: item.artist; color: Theme.text2; }
+                        like := IconButton {
+                            width: 34px;
+                            height: 28px;
+                            icon-size: 14px;
+                            icon: item.favorite ? Icons.heart-fill : Icons.heart;
+                            active: item.favorite;
+                            label: item.favorite ? "Tirar das favoritas" : "Favoritar";
+                            clicked => { App.favorite-row(i); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Botão redondo de metal polido
+component RoundPlay {
+    width: 52px;
+    height: 52px;
+    accessible-role: button;
+    accessible-label: App.playing ? "Pausar" : "Tocar";
+    accessible-action-default => { App.toggle(); }
+    Rectangle {
+        border-radius: 26px;
+        background: Theme.dark ? #000000 : #6d829b90;
+        drop-shadow-blur: 18px;
+        drop-shadow-color: Theme.accent.with-alpha(75%);
+        transform-scale: touch.pressed ? 0.94 : 1;
+        animate transform-scale { duration: 160ms; easing: ease-out; }
+        Rectangle { width: 50px; height: 50px; border-radius: 25px; background: focus.has-focus ? Theme.accent : Theme.dark ? #33383f : #f7fafd; }
+        Rectangle {
+            width: 46px;
+            height: 46px;
+            border-radius: 23px;
+            background: Theme.dark ? @linear-gradient(180deg, #ffffff 0%, #d9dee6 45%, #a9b2bf 100%) : @linear-gradient(180deg, #8b93a0 0%, #3a414c 48%, #171a20 52%, #39404b 100%);
+        }
+        Icon { source: App.playing ? Icons.pause : Icons.play; size: 20px; color: Theme.dark ? #15171b : white; }
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { App.toggle(); return accept; }
+            reject
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { App.toggle(); } }
+}
+
+export component ClassicWindow {
+    in property <bool> live;
+    property <bool> full: self.width >= 1000px;
+    property <bool> tight: self.width < 760px;
+    property <bool> playing-page: App.view == View.player;
+    property <bool> panel: !playing-page && App.panel != Face.cover;
+    property <length> tree-w: tight || (!full && panel) ? 0px : full ? 190px : 170px;
+    property <length> panel-w: !panel ? 0px : tight ? self.width - 16px : full ? 290px : 250px;
+    property <string> place: App.view == View.settings ? "Ajustes" : App.view == View.online ? "Recursos Online" : App.view == View.search ? "Resultados" : App.view == View.detail ? App.detail-name : App.view == View.edit ? "Editar playlist"
+        : App.tab == Tab.albums ? "Álbuns" : App.tab == Tab.artists ? "Artistas" : App.tab == Tab.favorites ? "Favoritas" : App.tab == Tab.folders ? "Pastas" : App.tab == Tab.playlists ? "Playlists" : "Todas as músicas";
+    function go(t: Tab) { App.open-view(View.library); App.open-tab(t); }
+
+    // O véu que cobre o fundo vivo
+    Rectangle { background: Theme.dark ? #0c0e12a0 : #e9f0f8a8; }
+    Rectangle { background: Theme.accent.with-alpha(Theme.dark ? 10% : 20%); }
+
+    // ---------- alto: as três telas ----------
+    Rectangle {
+        y: 0;
+        height: 40px;
+        background: Gloss.shine;
+        HorizontalLayout {
+            padding-left: root.tight ? 8px : 16px;
+            spacing: 2px;
+            alignment: start;
+            if !root.tight: HorizontalLayout {
+                width: root.full ? 184px : 150px;
+                spacing: 8px;
+                VerticalLayout { alignment: center; Image { width: 18px; height: 18px; source: @image-url("../assets/prelude.png"); } }
+                Label { text: "Prelude"; font-weight: 700; }
+            }
+            TopTab { text: "Tocando"; on: root.playing-page; clicked => { App.open-view(View.player); } }
+            TopTab { text: "Biblioteca"; on: !root.playing-page && App.view != View.settings && App.view != View.online; clicked => { App.open-view(View.library); } }
+            TopTab { text: root.tight ? "Online" : "Recursos Online"; on: App.view == View.online; clicked => { App.open-view(View.online); } }
+            TopTab { text: "Ajustes"; on: App.view == View.settings; clicked => { App.open-view(View.settings); } }
+        }
+    }
+
+    // ---------- meio ----------
+    Rectangle {
+        x: 8px;
+        y: 40px;
+        width: root.width - 16px;
+        height: root.height - 40px - 84px;
+        border-radius: 5px;
+        border-width: 1px;
+        border-color: Theme.dark ? #000000 : #5b718c66;
+        background: root.playing-page ? (Theme.dark ? #00000080 : #ffffff70) : Gloss.paper;
+        clip: true;
+        if root.playing-page: PlayerView { width: 100%; height: 100%; wide: root.full; }
+        Rectangle {
+            visible: !root.playing-page;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+            // Caminho e busca
+            Rectangle {
+                x: 0;
+                y: 0;
+                width: parent.width - (root.tight ? 0px : root.panel-w);
+                height: 42px;
+                background: Gloss.head;
+                Rectangle { y: parent.height - 1px; height: 1px; background: Gloss.line; }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 8px;
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            size: 32px;
+                            icon-size: 16px;
+                            icon: Icons.back;
+                            label: "Voltar";
+                            opacity: App.view == View.detail || App.view == View.edit || App.view == View.search ? 1 : 0.4;
+                            clicked => { App.query = ""; App.open-view(View.library); }
+                        }
+                    }
+                    Label { horizontal-stretch: 1; min-width: 0; text: "Música › " + root.place; font-weight: 600; }
+                    VerticalLayout {
+                        alignment: center;
+                        Field {
+                            width: root.tight ? 180px : 230px;
+                            height: 28px;
+                            icon: Icons.search;
+                            placeholder: "Músicas, artistas, álbuns";
+                            text: App.query;
+                            edited(t) => { App.search(t); }
+                            accepted(t) => { App.remember-search(); if (App.view == View.search && App.track-count > 0) { App.play-row(0); } }
+                            cancelled => { App.query = ""; App.open-view(View.library); }
+                        }
+                    }
+                }
+            }
+            // Árvore
+            if root.tree-w > 0px: Flickable {
+                x: 0;
+                y: 42px;
+                width: root.tree-w;
+                height: parent.height - 42px;
+                content-height: max(self.height, names.preferred-height);
+                names := VerticalLayout {
+                    padding: 6px;
+                    padding-top: 10px;
+                    alignment: start;
+                    NodeTitle { icon: Icons.library; text: "Biblioteca"; }
+                    Node { icon: Icons.tracks; text: "Todas as músicas"; on: App.view == View.library && App.tab == Tab.tracks; clicked => { root.go(Tab.tracks); } }
+                    Node { icon: Icons.disc; text: "Álbuns"; on: App.view == View.library && App.tab == Tab.albums; clicked => { root.go(Tab.albums); } }
+                    Node { icon: Icons.person; text: "Artistas"; on: App.view == View.library && App.tab == Tab.artists; clicked => { root.go(Tab.artists); } }
+                    Node { icon: Icons.folder; text: "Pastas"; on: App.view == View.library && App.tab == Tab.folders; clicked => { root.go(Tab.folders); } }
+                    Node { icon: Icons.heart; text: "Favoritas"; on: App.view == View.library && App.tab == Tab.favorites; clicked => { root.go(Tab.favorites); } }
+                    Rectangle { height: 6px; }
+                    NodeTitle { icon: Icons.queue; text: "Playlists"; }
+                    for p[i] in App.playlists: Node { icon: Icons.queue; text: p.name; on: App.view == View.detail && App.detail-is-playlist && App.detail-name == p.name; clicked => { App.open-playlist(i); } }
+                    Node { icon: Icons.plus; text: "Nova playlist"; clicked => { App.edit-new(); } }
+                }
+            }
+            if root.tree-w > 0px: Rectangle { x: root.tree-w; y: 42px; width: 1px; height: parent.height - 42px; background: Gloss.line; }
+            Rectangle {
+                x: root.tree-w + (root.tree-w > 0px ? 1px : 0px);
+                y: 42px;
+                width: parent.width - self.x - (root.tight ? 0px : root.panel-w);
+                height: parent.height - 42px;
+                clip: true;
+                visible: !(root.tight && root.panel);
+                property <bool> listed: (App.view == View.library && (App.tab == Tab.tracks || App.tab == Tab.favorites)) || App.view == View.search;
+                if listed && App.track-count > 0: Columns { width: 100%; height: 100%; media: !root.full; tight: root.tight; cache-rendering-hint: true; }
+                if listed && App.track-count == 0: VerticalLayout {
+                    alignment: center;
+                    spacing: 6px;
+                    Text { text: App.library-empty ? "Sua biblioteca está vazia" : App.view == View.search ? "Nada encontrado" : "Nada por aqui"; color: Theme.text; font-size: 16px; font-weight: 700; horizontal-alignment: center; }
+                    Text { text: App.library-empty ? "Escolha a pasta das músicas em Ajustes." : "Tente outra busca ou outra lista."; color: Theme.text2; horizontal-alignment: center; }
+                }
+                if App.view == View.library && App.tab != Tab.folders && !listed: GroupGrid { x: 14px; y: 14px; width: parent.width - 28px; height: parent.height - 14px; }
+                if App.view == View.library && App.tab == Tab.folders: GroupList { x: 8px; y: 8px; width: parent.width - 16px; height: parent.height - 8px; rows: App.groups; open(i) => { App.open-group(i); } }
+                if App.view == View.detail: DetailView { width: 100%; height: 100%; cache-rendering-hint: true; }
+                if App.view == View.edit: EditView { width: 100%; height: 100%; }
+                if App.view == View.online: OnlineView { width: 100%; height: 100%; cache-rendering-hint: true; }
+                if App.view == View.settings: SettingsView { width: 100%; height: 100%; cache-rendering-hint: true; }
+            }
+            if root.panel: SidePanel {
+                x: parent.width - self.width;
+                y: root.tight ? 42px : 0px;
+                width: root.panel-w;
+                height: parent.height - self.y;
+            }
+        }
+    }
+
+    // ---------- controles ----------
+    Rectangle {
+        y: parent.height - 84px;
+        height: 84px;
+        background: @linear-gradient(90deg, Theme.accent.with-alpha(30%) 0%, Theme.accent2.with-alpha(26%) 100%);
+        Rectangle { background: Gloss.shine; }
+        HorizontalLayout {
+            padding-left: root.tight ? 8px : 16px;
+            padding-right: self.padding-left;
+            spacing: root.tight ? 8px : 20px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 134px;
+                    height: 52px;
+                    Rectangle {
+                        height: 40px;
+                        border-radius: 20px;
+                        border-width: 1px;
+                        border-color: Theme.dark ? #ffffff30 : #7f94ac80;
+                        background: Theme.dark ? @linear-gradient(180deg, #ffffff40 0%, #ffffff0d 50%, #00000060 50%, #ffffff26 100%)
+                            : @linear-gradient(180deg, #ffffffd0 0%, #d5dfeaa0 50%, #b9c8d9a0 50%, #eef4fac0 100%);
+                    }
+                    IconButton { x: 4px; icon-size: 18px; icon: Icons.prev; label: "Anterior"; color: Theme.text; clicked => { App.prev(); } }
+                    RoundPlay { }
+                    IconButton { x: parent.width - self.width - 4px; icon-size: 18px; icon: Icons.next; label: "Próxima"; color: Theme.text; clicked => { App.next(); } }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Text {
+                    height: 18px;
+                    text: App.has-track ? App.title + "  ·  " + App.artist : "Nada tocando";
+                    font-size: 12.5px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    overflow: elide;
+                    horizontal-alignment: center;
+                }
+                HorizontalLayout {
+                    height: 32px;
+                    spacing: 10px;
+                    Text { min-width: 34px; text: App.elapsed; font-size: 12px; color: Theme.text; vertical-alignment: center; }
+                    Wave { live: root.live; }
+                    Text { min-width: 34px; text: App.total; font-size: 12px; color: Theme.text; vertical-alignment: center; horizontal-alignment: right; }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                HorizontalLayout {
+                    IconButton { size: 32px; icon-size: 17px; icon: Icons.shuffle; label: App.shuffle ? "Aleatório ligado" : "Aleatório desligado"; on: App.shuffle; clicked => { App.toggle-shuffle(); } }
+                    RepeatButton { size: 32px; icon-size: 17px; }
+                    if !root.tight: IconButton { size: 32px; icon-size: 17px; icon: Icons.plus; label: "Adicionar a uma playlist"; clicked => { App.add-current(); } }
+                    FaceButton { size: 32px; icon-size: 17px; face: Face.lyrics; icon: Icons.lyrics; name: "Letra"; }
+                    FaceButton { size: 32px; icon-size: 17px; face: Face.eq; icon: Icons.eq; name: "Equalizador"; }
+                    FaceButton { size: 32px; icon-size: 17px; face: Face.queue; icon: Icons.queue; name: "Fila"; }
+                    if !root.tight: IconButton { size: 32px; icon-size: 17px; icon: App.muted ? Icons.mute : Icons.volume; label: App.muted ? "Ligar o som" : "Silenciar"; clicked => { App.toggle-mute(); } }
+                    if root.full: Slider { width: 74px; height: 32px; value: App.muted ? 0 : App.volume; label: "Volume"; moved(v) => { App.set-volume(v); } }
+                    IconButton { size: 32px; icon-size: 17px; icon: Icons.mini; label: "Modo mini" + App.tips.mini; clicked => { App.set-mini(true); } }
+                }
+            }
+        }
+    }
+}

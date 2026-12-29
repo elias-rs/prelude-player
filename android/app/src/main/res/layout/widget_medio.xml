@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent">
+<ImageView android:id="@+id/fundo" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:src="@drawable/w_fundo" android:tint="@color/w_fundo" android:importantForAccessibility="no" />
+<LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="5dp" android:paddingBottom="5dp" android:gravity="center_vertical">
+    <ImageView android:id="@+id/capa" android:layout_width="wrap_content" android:layout_height="match_parent" android:adjustViewBounds="true" android:maxWidth="146dp" android:maxHeight="146dp" android:scaleType="fitCenter" android:src="@drawable/prelude" android:contentDescription="Abrir o Prelude Player" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="146dp" android:layout_weight="1" android:layout_marginStart="16dp" android:orientation="vertical">
+        <TextView android:id="@+id/titulo" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:ellipsize="end" android:textSize="17sp" android:textColor="@color/w_tinta" android:text="Prelude" android:fontFamily="sans-serif-medium" />
+        <TextView android:id="@+id/artista" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:ellipsize="end" android:textSize="13sp" android:textColor="@color/w_tinta2" android:text="Suas músicas" />
+        <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+            <ImageView android:id="@+id/onda" android:layout_width="match_parent" android:layout_height="30dp" android:layout_gravity="center_vertical" android:scaleType="fitXY" android:importantForAccessibility="no" />
+        </FrameLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="50dp" android:gravity="center_vertical" android:layout_marginStart="-6dp" android:layout_marginEnd="-6dp">
+            <ImageView android:id="@+id/aleatorio" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:padding="7dp" android:scaleType="fitCenter" android:src="@drawable/w_shuffle" android:tint="@color/w_tinta" android:background="@drawable/w_toque" android:contentDescription="Ordem aleatória" />
+            <ImageView android:id="@+id/anterior" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:padding="7dp" android:scaleType="fitCenter" android:src="@drawable/w_prev" android:tint="@color/w_tinta" android:background="@drawable/w_toque" android:contentDescription="Anterior" />
+            <FrameLayout android:id="@+id/tocar" android:layout_width="50dp" android:layout_height="50dp" android:contentDescription="Tocar">
+    <ImageView android:id="@+id/play_fundo" android:layout_width="46dp" android:layout_height="46dp" android:layout_gravity="center" android:src="@drawable/w_redondo" android:tint="@color/w_tinta" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/play" android:layout_width="21dp" android:layout_height="21dp" android:layout_gravity="center" android:src="@drawable/w_play" android:tint="@color/w_sobre" android:importantForAccessibility="no" />
+</FrameLayout>
+            <ImageView android:id="@+id/proxima" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:padding="7dp" android:scaleType="fitCenter" android:src="@drawable/w_next" android:tint="@color/w_tinta" android:background="@drawable/w_toque" android:contentDescription="Próxima" />
+            <ImageView android:id="@+id/favorita" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:padding="7dp" android:scaleType="fitCenter" android:src="@drawable/w_heart" android:tint="@color/w_tinta" android:background="@drawable/w_toque" android:contentDescription="Favoritar" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
+</FrameLayout>

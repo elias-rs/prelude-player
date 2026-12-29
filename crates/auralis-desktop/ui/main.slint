@@ -1,0 +1,347 @@
+import { Palette } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { App, View, Tab, RepeatMode, TrackRow, GroupRow, EditCover, KeyRow, KeyGroup, KeyTips, Tip, Face, MenuAct } from "app.slint";
+import { Field, Pill } from "widgets.slint";
+import { GroupList } from "lists.slint";
+import { PlayerView, LibraryView, SearchView, SettingsView } from "views.slint";
+import { DetailView, EditView } from "playlist.slint";
+import { OnlineView } from "online.slint";
+import { Sidebar, Transport, SidePanel, PlayerBlock, MiniBar, SquareWindow } from "shell.slint";
+import { Dialog, SongMenu } from "overlays.slint";
+import { ClassicWindow } from "classic.slint";
+
+export { App, Theme, View, Tab, Face, RepeatMode, TrackRow, GroupRow, EditCover, KeyRow, KeyGroup, KeyTips, MenuAct }
+
+export component AppWindow inherits Window {
+    title: App.has-track ? App.title + " · " + App.artist : "Prelude Player";
+    icon: @image-url("../assets/prelude.png");
+    preferred-width: 1140px;
+    preferred-height: 700px;
+    min-width: App.mini ? 210px : 260px;
+    min-height: App.mini ? 64px : 300px;
+    background: Theme.surface;
+    default-font-size: 13px;
+    default-font-family: Theme.font;
+    no-frame: App.mini;
+    // Sem moldura, é esta faixa invisível que deixa puxar as bordas
+    resize-border-width: App.mini ? 7px : 0px;
+    always-on-top: App.mini;
+
+    // A troca de música colore a interface aos poucos.
+    in property <color> accent: #2FE9CF;
+    in property <color> accent2: #B85CFF;
+    in property <bool> dark: true;
+    in property <int> look;
+    property <color> accent-now: accent;
+    property <color> accent2-now: accent2;
+    animate accent-now, accent2-now { duration: Theme.jump ? 0ms : 480ms; easing: ease-out; }
+    function sync-widgets() {
+        Theme.dark = root.dark;
+        Theme.look = root.look;
+        Theme.block = root.block;
+        App.block = root.block;
+        Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light;
+    }
+    changed dark => { sync-widgets(); }
+    changed look => { sync-widgets(); }
+    init => {
+        sync-widgets();
+        App.square = root.square;
+        App.scene = root.scene;
+        Theme.accent = root.accent-now;
+        Theme.accent2 = root.accent2-now;
+    }
+    changed accent-now => { Theme.accent = root.accent-now; }
+    changed accent2-now => { Theme.accent2 = root.accent2-now; }
+
+    property <bool> square: !App.mini && (self.width < 520px || self.height < 440px);
+    property <bool> whole: !App.mini && !square; // menu, conteúdo e controles
+    property <bool> block: Theme.expressive && whole && self.width >= 760px;
+    // Com o player em bloco não existe a tela Tocando: no lugar dela, a biblioteca.
+    property <View> page: App.view == View.player && block ? View.library : App.view;
+    property <bool> scene: square || block || (whole && (page == View.player || Theme.liquid || Theme.classic));
+    changed block => { sync-widgets(); keys.focus(); }
+    // O botão da dica pode ter sumido junto com a tela.
+    property <View> open-page: App.view;
+    changed open-page => { Tip.text = ""; }
+    property <bool> adding: App.adding;
+    changed adding => { Tip.text = ""; if (!adding) { keys.focus(); } }
+    // Quem tinha o teclado pode ter sumido: sem isto os atalhos parariam.
+    changed square => { App.square = root.square; keys.focus(); }
+    property <bool> over: App.menu-open || App.add-open || App.guide-open;
+    changed over => { if (!over) { keys.focus(); } }
+    property <bool> keys-open: App.keys-open;
+    changed keys-open => { keys.focus(); }
+    changed scene => { App.scene = root.scene; App.wake(); }
+    forward-focus: keys;
+    public function focus-keys() { keys.focus(); }
+    // Fecha uma coisa por vez, da mais recente para a mais antiga.
+    public function close-one() {
+        if (App.menu-open) { App.menu-open = false; }
+        else if (App.add-open) { App.add-open = false; }
+        else if (App.guide-open) { App.guide-open = false; }
+        else if (App.fullscreen) { App.toggle-fullscreen(); }
+        else if (root.block && App.face != Face.cover) { App.face = Face.cover; }
+        else if (App.view == View.player) { App.open-view(View.library); }
+        else if (App.view == View.edit) { if (App.adding) { App.adding = false; } else { App.edit-cancel(); } }
+        else if (App.view == View.settings && App.keys-open) { App.keys-open = false; }
+        else if (App.view == View.detail && App.panel == Face.cover) { App.close-detail(); }
+        else { App.panel = Face.cover; }
+    }
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (e.modifiers.meta) { return reject; }
+            App.key(e.text, e.modifiers.control, e.modifiers.shift, e.modifiers.alt, e.repeat) ? accept : reject
+        }
+        capture-key-pressed(e) => {
+            App.from-text = false;
+            if (App.recording == "" || e.modifiers.meta) { return reject; }
+            App.record-key(e.text, e.modifiers.control, e.modifiers.shift, e.modifiers.alt);
+            accept
+        }
+
+        // Biblioteca: fundo calmo e parado, dois degradês com as cores da capa.
+        if root.whole && root.page != View.player && Theme.look == 0: Rectangle {
+            Rectangle {
+                width: 170%;
+                height: self.width;
+                x: parent.width * 0.18 - self.width / 2;
+                y: -self.height / 2;
+                background: @radial-gradient(circle, Theme.accent.with-alpha(15%) 0%, Theme.accent.with-alpha(8%) 25%, Theme.accent.with-alpha(0%) 60%);
+            }
+            Rectangle {
+                width: 150%;
+                height: self.width;
+                x: parent.width - self.width / 2;
+                y: parent.height * 0.22 - self.height / 2;
+                background: @radial-gradient(circle, Theme.accent2.with-alpha(12%) 0%, Theme.accent2.with-alpha(6%) 25%, Theme.accent2.with-alpha(0%) 60%);
+            }
+        }
+        // Fundo vivo: imagem minúscula pintada em Rust; ampliar já desfoca.
+        if root.whole && !root.block && root.scene: Image {
+            width: 100%;
+            height: 100%;
+            source: App.backdrop;
+            image-fit: fill;
+            image-rendering: smooth;
+            opacity: Theme.classic ? 1 : root.page != View.player ? 0.62 : (App.face == Face.cover ? 1 : 0.42) * (Theme.look == 1 ? 0.7 : 1);
+            animate opacity { duration: Theme.jump ? 0ms : 500ms; }
+        }
+
+        if App.mini: MiniBar { width: 100%; height: 100%; }
+        if root.square: SquareWindow { width: 100%; height: 100%; live: true; }
+        // Escondida, e não desfeita: ao aumentar a janela tudo volta como estava.
+        if Theme.classic: ClassicWindow {
+            visible: root.whole;
+            x: 0;
+            y: 0;
+            width: max(root.width, 520px);
+            height: max(root.height, 440px);
+            live: root.whole;
+        }
+        if !Theme.classic: Rectangle {
+            visible: root.whole;
+            x: 0;
+            y: 0;
+            width: max(root.width, 520px);
+            height: max(root.height, 440px);
+            property <bool> narrow: self.width < 760px;
+            property <bool> panel-on: !root.block && root.page != View.player && App.panel != Face.cover;
+            property <length> edge: Theme.margin;
+            // Fluent: o conteúdo fica num cartão que começa no menu lateral
+            if Theme.fluent && root.page != View.player: Rectangle {
+                x: menu.x + menu.width;
+                y: 0;
+                width: parent.width - self.x + 8px;
+                height: parent.height - Theme.bar + 8px;
+                border-top-left-radius: 8px;
+                background: Theme.dark ? #ffffff0b : #ffffff80;
+                border-width: 1px;
+                border-color: Theme.dark ? #00000038 : #0000000f;
+            }
+            menu := VerticalLayout {
+                x: edge;
+                y: 0;
+                visible: !App.fullscreen;
+                width: App.fullscreen ? 0px : rail.width + (Theme.fluent ? 6px : 0px);
+                height: 100%;
+                padding-top: edge;
+                padding-bottom: Theme.bar;
+                rail := Sidebar {
+                    cache-rendering-hint: !Theme.liquid;
+                    can-expand: root.width >= 1000px;
+                    rail: !App.sidebar-open || root.width < 1000px;
+                }
+            }
+            page := Rectangle {
+                x: menu.x + menu.width;
+                y: 0;
+                width: parent.width - self.x - side.taken;
+                height: 100%;
+                clip: true;
+                // Em janela estreita o painel ocupa o lugar do conteúdo.
+                visible: !(narrow && panel-on);
+                if root.page == View.player: PlayerView { y: edge; width: 100%; height: parent.height - edge - Theme.bar; wide: root.width >= 1000px; }
+                // Guardadas prontas: só as ondas são refeitas a cada quadro.
+                Rectangle {
+                    visible: root.page != View.player;
+                    y: 0;
+                    width: 100%;
+                    height: parent.height - (Theme.fluent ? Theme.bar : 0px);
+                    clip: true;
+                    if root.page == View.library: LibraryView { width: 100%; height: 100%; cache-rendering-hint: true; }
+                    if root.page == View.detail: DetailView { width: 100%; height: 100%; cache-rendering-hint: true; }
+                    if root.page == View.edit: EditView { width: 100%; height: 100%; }
+                    if root.page == View.search: SearchView { width: 100%; height: 100%; cache-rendering-hint: true; }
+                    if root.page == View.online: OnlineView { width: 100%; height: 100%; cache-rendering-hint: true; }
+                    if root.page == View.settings: SettingsView { width: 100%; height: 100%; cache-rendering-hint: true; }
+                }
+            }
+            side := Rectangle {
+                property <length> gap: Theme.fluent ? 8px : edge;
+                property <length> wide: root.block ? (root.width >= 1000px ? 328px : 298px) : Theme.look == 1 ? 312px : root.width >= 1000px ? 300px : 278px;
+                property <length> taken: root.block || (panel-on && !narrow) ? wide + gap : 0px;
+                property <length> from: menu.x + menu.width + (Theme.look == 1 ? 0px : 8px);
+                x: narrow ? from : parent.width - wide - gap;
+                y: 0;
+                width: narrow ? parent.width - from - gap : wide;
+                height: 100%;
+                if panel-on: SidePanel { y: gap; width: 100%; height: parent.height - gap - Theme.bar - (Theme.fluent ? 8px : 0px); }
+                if root.block: PlayerBlock { y: 12px; width: 100%; height: parent.height - 24px; live: root.whole; }
+            }
+            if !root.block: Transport {
+                x: edge;
+                y: parent.height - self.height - edge;
+                width: parent.width - 2 * edge;
+                full: root.width >= 1000px;
+                tight: root.width < 760px;
+                live: root.whole;
+            }
+        }
+
+        if App.menu-open && root.whole: SongMenu { width: 100%; height: 100%; }
+        if App.add-open && root.whole: Dialog {
+            width: 100%;
+            height: 100%;
+            title: "Adicionar à playlist";
+            sub: App.add-title;
+            closed => { App.add-open = false; }
+            new := Field {
+                icon: Icons.plus;
+                placeholder: "Nova playlist (Enter para criar)";
+                accepted(t) => { App.create-playlist(t); new.text = ""; }
+                cancelled => { App.add-open = false; }
+            }
+            GroupList {
+                vertical-stretch: 1;
+                menu: true;
+                rows: App.playlists;
+                open(i) => { App.toggle-playlist(i); }
+            }
+        }
+
+        if App.guide-open && root.whole: Dialog {
+            width: 100%;
+            height: 100%;
+            w: 460px;
+            h: 400px;
+            title: "Instalar o mod do Prelude";
+            sub: "O Prelude não instala nada no Windhawk sozinho";
+            closed => { App.guide-open = false; }
+            for step[i] in [
+                "Clique em “Copiar o mod” aqui embaixo.",
+                "Abra o Windhawk e clique em “Criar um novo mod”.",
+                "No editor, aperte Ctrl+A e depois Ctrl+V, para trocar o exemplo pelo mod copiado.",
+                "Clique em “Compilar mod” e espere terminar.",
+                "Clique em “Sair do modo de edição”. Com uma música tocando, o Prelude aparece ao lado do relógio.",
+            ]: HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: start;
+                    Rectangle {
+                        width: 24px;
+                        height: 24px;
+                        border-radius: 12px;
+                        background: Theme.accent.with-alpha(16%);
+                        Text { text: i + 1; font-size: 12.5px; font-weight: 700; color: Theme.accent-text; }
+                    }
+                }
+                Text { text: step; font-size: 13.5px; color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; min-width: 80px; vertical-alignment: center; }
+            }
+            Rectangle { vertical-stretch: 1; }
+            HorizontalLayout {
+                alignment: end;
+                Pill { text: "Copiar o mod"; primary: true; clicked => { App.copy-mod(); } }
+            }
+        }
+
+        // Aviso breve, às vezes com "Desfazer"
+        Rectangle {
+            property <bool> on: App.toast != "" && !App.mini;
+            property <length> action-w: App.toast-action != "" ? action.preferred-width + 14px : 0px;
+            width: min(message.preferred-width + action-w + 40px, root.width - 40px);
+            height: 38px;
+            x: (root.width - self.width) / 2 - (root.block ? 90px : 0px);
+            y: root.height - (on ? 38px : 12px) - (root.block ? 14px : Theme.bar);
+            opacity: on ? 1 : 0;
+            visible: self.opacity > 0;
+            animate y, opacity { duration: 260ms; easing: ease-out; }
+            border-radius: Theme.fluent || Theme.classic ? 8px : 19px;
+            backdrop-blur: Theme.blur;
+            background: Theme.glass ? Theme.menu : Theme.text;
+            border-width: Theme.glass ? 1px : 0px;
+            border-color: Theme.edge;
+            message := Text {
+                x: 20px;
+                width: parent.width - 40px - parent.action-w;
+                text: App.toast;
+                color: Theme.glass ? Theme.text : Theme.surface;
+                font-size: 13px;
+                font-weight: 600;
+                overflow: elide;
+            }
+            action := Text {
+                x: parent.width - self.width - 20px;
+                text: App.toast-action;
+                color: Theme.glass ? Theme.accent-text : Theme.surface;
+                font-size: 13px;
+                font-weight: 800;
+                accessible-role: button;
+                accessible-label: self.text;
+                accessible-action-default => { App.toast-clicked(); }
+                TouchArea {
+                    // Área maior que a palavra, até a borda do aviso
+                    x: -10px;
+                    y: (parent.height - self.height) / 2;
+                    width: parent.width + 30px;
+                    height: 38px;
+                    enabled: App.toast-action != "";
+                    mouse-cursor: pointer;
+                    clicked => { App.toast-clicked(); }
+                }
+            }
+        }
+
+        // Dica com o nome do botão
+        tip := Rectangle {
+            property <string> pending;
+            property <string> shown;
+            Timer {
+                interval: 450ms;
+                running: Tip.text != "" && Tip.text != tip.shown;
+                triggered => { tip.shown = Tip.text; }
+            }
+            property <string> source: Tip.text;
+            changed source => { if (tip.source == "") { tip.shown = ""; } }
+            visible: shown != "" && shown == Tip.text && !App.mini;
+            width: tip-text.preferred-width + 18px;
+            height: 26px;
+            x: clamp(Tip.x - self.width / 2, 6px, root.width - self.width - 6px);
+            y: Tip.y < 40px ? Tip.y + 42px : Tip.y - 32px;
+            border-radius: 9px;
+            background: Theme.dark ? #2A2F3C : #10131A;
+            tip-text := Text { text: tip.shown; color: white; font-size: 12px; }
+        }
+    }
+}

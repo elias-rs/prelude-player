@@ -1,0 +1,159 @@
+// Cores, formas e movimento do Prelude. Um esqueleto só: cada visual muda o
+// material, os cantos e o fundo (visuais.css), não a posição das coisas.
+
+export global Theme {
+    in property <bool> dark: true;
+    // 0 Vidro · 1 Original · 2 Líquido · 3 Expressivo · 4 Fluent · 5 Clássico
+    in property <int> look;
+    in property <color> accent: #2FE9CF; // sem música: as cores da marca
+    in property <color> accent2: #B85CFF;
+    // "Reduzir animações" ligado no sistema
+    in property <bool> calm;
+    // Trocando de tema ou de visual: tudo muda num quadro só. Animar cada cor
+    // redesenhava a janela inteira dezenas de vezes e pesava na placa de vídeo.
+    in property <bool> jump;
+    // Expressivo com o player em bloco à direita: não há barra embaixo
+    in property <bool> block;
+
+    out property <bool> liquid: look == 2;
+    out property <bool> expressive: look == 3;
+    out property <bool> fluent: look == 4;
+    out property <bool> classic: look == 5;
+    // Peças soltas da borda da janela, ou encaixadas nela
+    out property <bool> loose: look == 0 || look == 2 || look == 3;
+
+    property <color> base: fluent ? (dark ? #202020 : #F3F3F3) : dark ? #1A1C21 : #F1F2F5;
+    out property <color> surface: expressive ? base.mix(accent, 0.95) : base;
+    out property <color> surface2: fluent ? (dark ? #2B2B2B : #FFFFFF) : expressive ? tile : dark ? #26292F : #FFFFFF;
+    out property <color> surface3: dark ? #30333A : #E4E6EB;
+    // Bloco opaco do Expressivo
+    out property <color> tile: (dark ? #24262b : #ffffff).mix(accent, 0.93);
+    out property <color> border: dark ? #ffffff17 : #14161b17;
+    out property <color> border-strong: dark ? #ffffff24 : #0f172a26;
+    out property <color> text: dark ? #F3F4F6 : #14161B;
+    out property <color> text2: dark ? #B2B7C2 : #535966;
+    // Um pouco mais claro/escuro que no protótipo para passar no contraste AA.
+    out property <color> text3: dark ? #9BA1AE : #5F6573;
+    out property <color> hover: dark ? #ffffff12 : #14161b0d;
+    // Item ativo da navegação: neutro, sem a cor da capa
+    out property <color> selected: dark ? #ffffff24 : #14161b14;
+    // A cor da capa em textos e ícones, já ajustada para leitura (palette::legible).
+    in property <color> legible-dark: #2FE9CF;
+    in property <color> legible-light: #15766b;
+    out property <color> accent-text: dark ? legible-dark : legible-light;
+    out property <color> on-accent: #0D0F14;
+
+    // Desfoque: só em peça que flutua sobre conteúdo.
+    out property <bool> glass: look == 0 || look == 2 || look == 4;
+    out property <length> blur: look == 2 ? 11px : glass ? 22px : 0px;
+    // Peças flutuantes: cartão a 68% e um brilho que desce da borda de cima.
+    // Sem desfoque o painel é opaco: nunca há texto legível passando atrás.
+    out property <brush> panel: look == 1 ? surface2
+        : look == 3 ? tile
+        : look == 4 ? (dark ? #2c2c2cd9 : #fcfcfcd9)
+        : look == 5 ? (dark ? #1B1E23 : #F4F7FB)
+        : look == 2 ? (dark ? @linear-gradient(160deg, #3a3e4680 0%, #1d1f2466 45%, #2b2e3575 100%)
+                            : @linear-gradient(160deg, #ffffffc8 0%, #ffffff80 45%, #ffffffb0 100%))
+        : dark ? @linear-gradient(180deg, #373a3fb3 0%, #26292fad 42%, #26292fad 100%)
+               : @linear-gradient(180deg, #ffffffe8 0%, #ffffffad 42%, #ffffffad 100%);
+    // Painel lateral e janelas com muito texto: menos transparentes no Líquido
+    out property <brush> panel-text: look != 2 ? panel
+        : dark ? @linear-gradient(160deg, #3d4047d9 0%, #26292fcc 40%, #26292fcc 100%)
+               : @linear-gradient(160deg, #fffffff0 0%, #ffffffcc 40%, #ffffffcc 100%);
+    // Menu lateral: no Fluent fica direto no fundo da janela
+    out property <brush> rail: fluent ? transparent : panel;
+    // Janelas de menu e avisos: mais opacas, porque cobrem texto.
+    out property <brush> menu: !glass ? dialog
+        : fluent ? (dark ? #2c2c2cf0 : #fcfcfcf0)
+        : dark ? @linear-gradient(180deg, #37393fe0 0%, #26292fdb 30%, #26292fdb 100%)
+               : @linear-gradient(180deg, #fffffff5 0%, #ffffffdb 30%, #ffffffdb 100%);
+    // A luz de 1 px na borda de cima; no Líquido, em volta de tudo.
+    out property <brush> edge: look == 3 ? transparent
+        : look == 1 || look == 5 ? border
+        : look == 4 ? (dark ? #00000040 : #0000000f)
+        : look == 2 ? (dark ? @linear-gradient(145deg, #ffffffa8 0%, #ffffff26 38%, #ffffff1a 62%, #ffffff66 100%)
+                            : @linear-gradient(145deg, #ffffff 0%, #ffffff90 38%, #00000014 62%, #ffffffe0 100%))
+        : dark ? @linear-gradient(180deg, #ffffff38 0%, #ffffff14 30%, #ffffff14 100%)
+               : @linear-gradient(180deg, #ffffff 0%, #0000001c 40%, #0000001c 100%);
+    out property <color> dialog: expressive ? tile : dark ? #26292F : #FFFFFF;
+    // Cartões de Ajustes e do editor
+    out property <color> card: fluent ? (dark ? #ffffff0d : #ffffffb3) : classic ? (dark ? #202329 : #F2F5F9) : surface2;
+
+    // Altura presa à barra de controles, e a margem no fim das listas, que
+    // nos visuais soltos passam por baixo dela.
+    out property <length> margin: loose ? 12px : 0px;
+    out property <length> bar: block ? 12px : loose ? 120px : fluent ? 88px : 96px;
+    out property <length> dock: block || fluent || classic ? 20px : bar;
+
+    // Cor fixa pelo tema; a capa entra só como brilho em volta do botão.
+    out property <color> play: text;
+    out property <color> on-play: base;
+
+    out property <length> art-radius: look == 1 ? 14px : look == 3 ? 40px : look == 4 ? 8px : look == 5 ? 6px : 24px;
+    out property <length> square-radius: look == 4 ? 8px : look == 5 ? 6px : look == 1 ? 14px : 20px;
+    out property <length> panel-radius: look == 3 ? 28px : loose ? 24px : 0px;
+    out property <length> bar-radius: loose ? 28px : 0px;
+    out property <length> card-radius: look == 3 ? 28px : look == 1 ? 14px : look == 4 || look == 5 ? 8px : 18px;
+    out property <length> menu-radius: look == 4 || look == 5 ? 8px : 22px;
+    out property <length> item-radius: look == 4 || look == 5 ? 5px : look == 1 ? 8px : 14px;
+    out property <length> row-radius: look == 4 || look == 5 ? 5px : look == 1 || look == 3 ? 8px : 12px;
+    out property <length> pill-radius: look == 3 ? 14px : look == 4 ? 5px : look == 5 ? 6px : 17px;
+    out property <length> field-radius: look == 4 || look == 5 ? 5px : 20px;
+    out property <float> press: look == 1 || look == 4 || look == 5 ? 0.94 : 0.88;
+
+    out property <string> font: fluent ? "Segoe UI Variable Text" : "";
+    out property <string> title-font: fluent ? "Segoe UI Variable Display" : "";
+    out property <int> title-weight: fluent ? 600 : 800;
+    out property <string> mono: "Cascadia Code";
+}
+
+export global Icons {
+    out property <image> back: @image-url("../assets/icons/arrowLeft.svg");
+    out property <image> check: @image-url("../assets/icons/check.svg");
+    out property <image> chevron-down: @image-url("../assets/icons/chevronDown.svg");
+    out property <image> chevron-right: @image-url("../assets/icons/chevronRight.svg");
+    out property <image> disc: @image-url("../assets/icons/disc.svg");
+    out property <image> eq: @image-url("../assets/icons/eq.svg");
+    out property <image> folder: @image-url("../assets/icons/folder.svg");
+    out property <image> fullscreen: @image-url("../assets/icons/fullscreen.svg");
+    out property <image> grid: @image-url("../assets/icons/grid.svg");
+    out property <image> globe: @image-url("../assets/icons/globe.svg");
+    out property <image> person: @image-url("../assets/icons/person.svg");
+    out property <image> heart: @image-url("../assets/icons/heart.svg");
+    out property <image> heart-fill: @image-url("../assets/icons/heartFill.svg");
+    out property <image> history: @image-url("../assets/icons/history.svg");
+    out property <image> info: @image-url("../assets/icons/info.svg");
+    out property <image> library: @image-url("../assets/icons/library.svg");
+    out property <image> lyrics: @image-url("../assets/icons/lyrics.svg");
+    out property <image> order: @image-url("../assets/icons/order.svg");
+    out property <image> more: @image-url("../assets/icons/more.svg");
+    out property <image> menu: @image-url("../assets/icons/menu.svg");
+    out property <image> mini: @image-url("../assets/icons/miniMode.svg");
+    out property <image> moon: @image-url("../assets/icons/moon.svg");
+    out property <image> mute: @image-url("../assets/icons/mute.svg");
+    out property <image> next: @image-url("../assets/icons/next.svg");
+    out property <image> palette: @image-url("../assets/icons/palette.svg");
+    out property <image> pause: @image-url("../assets/icons/pause.svg");
+    out property <image> play: @image-url("../assets/icons/play.svg");
+    out property <image> plus: @image-url("../assets/icons/plus.svg");
+    out property <image> prev: @image-url("../assets/icons/prev.svg");
+    out property <image> queue: @image-url("../assets/icons/queue.svg");
+    out property <image> repeat: @image-url("../assets/icons/repeat.svg");
+    out property <image> repeat-off: @image-url("../assets/icons/repeatOff.svg");
+    out property <image> repeat-one: @image-url("../assets/icons/repeatOne.svg");
+    out property <image> search: @image-url("../assets/icons/search.svg");
+    out property <image> settings: @image-url("../assets/icons/settings.svg");
+    out property <image> shuffle: @image-url("../assets/icons/shuffle.svg");
+    out property <image> speed: @image-url("../assets/icons/zap.svg");
+    out property <image> sun: @image-url("../assets/icons/sun.svg");
+    out property <image> tracks: @image-url("../assets/icons/audio.svg");
+    out property <image> trash: @image-url("../assets/icons/trash.svg");
+    out property <image> volume: @image-url("../assets/icons/volume.svg");
+    out property <image> x: @image-url("../assets/icons/x.svg");
+    out property <image> clock: @image-url("../assets/icons/clock.svg");
+    out property <image> expand: @image-url("../assets/icons/expand.svg");
+    out property <image> grip: @image-url("../assets/icons/grip.svg");
+    out property <image> keyboard: @image-url("../assets/icons/keyboard.svg");
+    out property <image> layers: @image-url("../assets/icons/layers.svg");
+    out property <image> pencil: @image-url("../assets/icons/pencil.svg");
+}

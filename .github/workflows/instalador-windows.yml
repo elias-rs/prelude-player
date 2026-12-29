@@ -1,0 +1,27 @@
+# Monta o instalador do Windows em uma máquina do GitHub. Rode à mão em Actions.
+name: Instalador do Windows
+on:
+  workflow_dispatch:
+permissions: { contents: read }
+env:
+  VLC: '3.0.21'
+jobs:
+  montar:
+    runs-on: windows-latest
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: VLC oficial, conferido
+        run: |
+          base="https://download.videolan.org/pub/videolan/vlc/$VLC/win64"
+          mkdir -p target/vlc && cd target/vlc
+          curl -fsSLO "$base/vlc-$VLC-win64.zip"
+          curl -fsSLO "$base/vlc-$VLC-win64.zip.sha256"
+          sha256sum -c "vlc-$VLC-win64.zip.sha256"
+          7z x -y "vlc-$VLC-win64.zip" > /dev/null
+      - run: VLC_DIR="$PWD/target/vlc/vlc-$VLC" bash pacotes/windows.sh
+      - run: PYTHONUTF8=1 python pacotes/confere.py
+      - uses: actions/upload-artifact@v4
+        with: { name: instalador-windows, path: entrega/* }

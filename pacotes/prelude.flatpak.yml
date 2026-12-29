@@ -1,0 +1,31 @@
+# Usa a pasta montada por appdir.sh: bash pacotes/appdir.sh target/release/prelude-player target/AppDir
+id: app.preludeplayer.PreludePlayer
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+command: prelude-player
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --device=dri
+  - --socket=pulseaudio
+  - --share=network # só para Recursos Online, que nascem desligados
+  - --filesystem=xdg-music:ro
+  - --own-name=org.mpris.MediaPlayer2.prelude_player.*
+  - --env=VLC_PLUGIN_PATH=/app/bin/vlc/plugins
+  - --env=LD_LIBRARY_PATH=/app/bin/vlc:/app/lib/prelude
+modules:
+  - name: prelude-player
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/bin /app/lib/prelude
+      - cp -r usr/bin/. /app/bin/
+      - cp -r usr/lib/. /app/lib/prelude/
+      - install -Dm644 usr/share/applications/prelude-player.desktop /app/share/applications/${FLATPAK_ID}.desktop
+      - sed -i -e "s/^Icon=.*/Icon=${FLATPAK_ID}/" /app/share/applications/${FLATPAK_ID}.desktop
+      - for n in 128 256 512; do install -Dm644 usr/share/icons/hicolor/${n}x${n}/apps/prelude-player.png /app/share/icons/hicolor/${n}x${n}/apps/${FLATPAK_ID}.png; done
+      - install -Dm644 usr/share/doc/prelude-player/LICENSE /app/share/licenses/${FLATPAK_ID}/LICENSE
+    sources:
+      - type: dir
+        path: ../target/AppDir

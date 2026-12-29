@@ -1,0 +1,468 @@
+// As peças da janela: menu lateral, barra de controles, painel, bloco do
+// Expressivo e as janelas pequenas.
+import { Theme, Icons } from "theme.slint";
+import { App, View, Tab, RepeatMode, Tip, Face } from "app.slint";
+import { Icon, IconButton, PlayButton, RepeatButton, Label, Pill, Cover, Wave, Slider } from "widgets.slint";
+import { Stage } from "faces.slint";
+import { MetaLine } from "views.slint";
+
+component SideItem {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> active;
+    in property <bool> rail;
+    callback clicked();
+    height: 38px;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        border-radius: Theme.item-radius;
+        background: root.active ? Theme.selected : touch.has-hover ? Theme.hover : transparent;
+        animate background { duration: Theme.jump ? 0ms : 140ms; }
+        border-width: focus.has-focus ? 2px : 0px;
+        border-color: Theme.accent;
+        if Theme.fluent && root.active: Rectangle { x: 0; width: 3px; height: 16px; border-radius: 1.5px; background: Theme.accent-text; }
+        Icon {
+            x: root.rail ? (parent.width - self.width) / 2 : 11px;
+            source: root.icon;
+            size: 18px;
+            color: root.active ? Theme.text : Theme.text2;
+        }
+        if !root.rail: Label {
+            x: 40px;
+            width: parent.width - 48px;
+            text: root.text;
+            font-size: 13.5px;
+            font-weight: root.active ? 600 : 500;
+            color: root.active ? Theme.text : Theme.text2;
+        }
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => {
+            if (self.has-hover && root.rail) {
+                Tip.x = root.absolute-position.x + root.width / 2;
+                Tip.y = root.absolute-position.y;
+                Tip.text = root.text;
+            } else if (Tip.text == root.text) {
+                Tip.text = "";
+            }
+        }
+    }
+}
+
+export component Sidebar {
+    in property <bool> rail;
+    in property <bool> can-expand;
+    width: rail ? 66px : 212px;
+    animate width { duration: Theme.jump ? 0ms : 280ms; easing: cubic-bezier(0.22, 0.8, 0.28, 1); }
+    Rectangle {
+        border-radius: Theme.panel-radius;
+        background: Theme.rail;
+        border-width: Theme.fluent ? 0px : 1px;
+        border-color: Theme.edge;
+        backdrop-blur: Theme.liquid ? Theme.blur : 0px;
+        clip: true;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 4px;
+            HorizontalLayout {
+                height: 40px;
+                alignment: root.rail ? center : space-between;
+                if !root.rail: Text {
+                    text: "  Prelude";
+                    color: Theme.text;
+                    font-size: 16px;
+                    font-weight: 800;
+                    vertical-alignment: center;
+                }
+                if root.can-expand || !root.rail: IconButton {
+                    icon: Icons.menu;
+                    label: root.rail ? "Abrir menu" : "Recolher menu";
+                    clicked => { App.sidebar-open = !App.sidebar-open; }
+                }
+            }
+            if !App.block: SideItem { rail: root.rail; icon: Icons.disc; text: "Tocando agora"; active: App.view == View.player; clicked => { App.open-view(View.player); } }
+            SideItem { rail: root.rail; icon: Icons.library; text: "Biblioteca"; active: App.view == View.library || App.view == View.detail || App.view == View.edit || (App.block && App.view == View.player); clicked => { App.open-view(View.library); } }
+            SideItem { rail: root.rail; icon: Icons.search; text: "Buscar"; active: App.view == View.search; clicked => { App.open-view(View.search); } }
+            if !root.rail && App.playlists.length > 0: Text {
+                text: "   Playlists";
+                height: 34px;
+                font-size: 12px;
+                font-weight: 600;
+                color: Theme.text2;
+                vertical-alignment: bottom;
+            }
+            Rectangle {
+                vertical-stretch: 1;
+                clip: true;
+                if !root.rail: Flickable {
+                    content-height: names.preferred-height;
+                    names := VerticalLayout {
+                        alignment: start;
+                        spacing: 2px;
+                        for p[i] in App.playlists: SideItem {
+                            icon: Icons.queue;
+                            text: p.name;
+                            clicked => { App.open-playlist(i); }
+                        }
+                    }
+                }
+            }
+            SideItem { rail: root.rail; icon: Icons.globe; text: "Recursos Online"; active: App.view == View.online; clicked => { App.open-view(View.online); } }
+            SideItem { rail: root.rail; icon: Icons.settings; text: "Ajustes"; active: App.view == View.settings; clicked => { App.open-view(View.settings); } }
+        }
+    }
+}
+
+// Um botão que mostra uma face do palco e, tocado de novo, a esconde.
+export component FaceButton inherits IconButton {
+    in property <Face> face;
+    in property <string> name;
+    icon-size: 19px;
+    on: App.shown == face;
+    label: App.shown != face ? name : App.view == View.player ? "Voltar para a capa" : "Fechar painel";
+    clicked => { App.toggle-face(root.face); }
+}
+
+export component Transport {
+    // Janela média e estreita: some o que não cabe, sem mudar o resto de lugar.
+    in property <bool> full;
+    in property <bool> tight;
+    in property <bool> live;
+    height: Theme.fluent ? 88px : 96px;
+    property <length> pad: tight ? 10px : 16px;
+    property <length> gap: tight ? 12px : 18px;
+    property <length> right-w: tight ? 144px : full ? 262px : 180px;
+    property <length> left-w: tight ? 58px : full ? right-w : 180px;
+    property <length> center-w: min(460px, self.width - 2 * pad - 2 * gap - left-w - right-w);
+    property <length> side: full ? (self.width - 2 * pad - 2 * gap - center-w) / 2 : left-w;
+    Rectangle {
+        border-radius: Theme.bar-radius;
+        // Na tela Tocando não passa lista por trás, só o fundo, que já é liso.
+        backdrop-blur: App.view == View.player && !Theme.liquid ? 0px : Theme.blur;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.edge;
+        // O clique não atravessa para a lista que passa por baixo.
+        TouchArea { }
+    }
+    if App.view == View.player: Rectangle {
+        x: root.pad;
+        width: root.side;
+        Pill {
+            x: 0;
+            y: (parent.height - self.height) / 2;
+            width: root.tight ? 44px : self.preferred-width;
+            text: root.tight ? "" : "Biblioteca";
+            icon: Icons.chevron-down;
+            has-icon: true;
+            clicked => { App.open-view(View.library); }
+        }
+    }
+    if App.view != View.player && App.has-track: HorizontalLayout {
+        x: root.pad - 2px;
+        width: root.side;
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: 58px;
+            accessible-role: button;
+            accessible-label: "Abrir a tela Tocando";
+            accessible-action-default => { App.open-view(View.player); }
+            HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout { alignment: center; Cover { width: 58px; height: 58px; border-radius: Theme.fluent ? 6px : 15px; source: App.cover; has: App.has-cover; } }
+                if !root.tight: VerticalLayout {
+                    alignment: center;
+                    spacing: 1px;
+                    horizontal-stretch: 1;
+                    Label { text: App.title; font-weight: 600; font-size: 13.5px; min-width: 0; }
+                    Label { text: App.artist; font-size: 12px; color: Theme.text2; min-width: 0; }
+                }
+            }
+            TouchArea { mouse-cursor: pointer; clicked => { App.open-view(View.player); } }
+        }
+        if root.full: VerticalLayout { alignment: center; IconButton { icon-size: 19px; icon: Icons.plus; label: "Adicionar a uma playlist"; clicked => { App.add-current(); } } }
+        if root.full: VerticalLayout { alignment: center; IconButton { icon-size: 19px; icon: App.favorite ? Icons.heart-fill : Icons.heart; label: "Favoritar" + App.tips.favorite; active: App.favorite; clicked => { App.favorite-current(); } } }
+    }
+    VerticalLayout {
+        x: root.pad + root.side + root.gap;
+        width: root.center-w;
+        alignment: center;
+        spacing: 1px;
+        HorizontalLayout {
+            height: 32px;
+            spacing: 10px;
+            Text { min-width: 38px; text: App.elapsed; font-size: 12px; color: Theme.text2; vertical-alignment: center; }
+            Wave { live: root.live; }
+            Text { min-width: 38px; text: App.total; font-size: 12px; color: Theme.text2; vertical-alignment: center; horizontal-alignment: right; }
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: root.tight ? 2px : 10px;
+            VerticalLayout { alignment: center; IconButton { icon-size: 19px; icon: Icons.shuffle; label: App.shuffle ? "Aleatório ligado" + App.tips.shuffle : "Aleatório desligado" + App.tips.shuffle; on: App.shuffle; clicked => { App.toggle-shuffle(); } } }
+            VerticalLayout { alignment: center; IconButton { strong: true; icon-size: 22px; icon: Icons.prev; label: "Anterior" + App.tips.prev; color: Theme.text; clicked => { App.prev(); } } }
+            PlayButton { size: 44px; }
+            VerticalLayout { alignment: center; IconButton { strong: true; icon-size: 22px; icon: Icons.next; label: "Próxima" + App.tips.next; color: Theme.text; clicked => { App.next(); } } }
+            VerticalLayout { alignment: center; RepeatButton { icon-size: 19px; } }
+        }
+    }
+    HorizontalLayout {
+        x: root.width - root.pad - self.width;
+        width: root.right-w;
+        alignment: end;
+        VerticalLayout { alignment: center; FaceButton { face: Face.lyrics; icon: Icons.lyrics; name: "Letra" + App.tips.lyrics; } }
+        VerticalLayout { alignment: center; FaceButton { face: Face.eq; icon: Icons.eq; name: "Equalizador" + App.tips.eq; } }
+        VerticalLayout { alignment: center; FaceButton { face: Face.queue; icon: Icons.queue; name: "Fila" + App.tips.queue; } }
+        if !root.tight: VerticalLayout { alignment: center; IconButton { icon-size: 19px; icon: App.muted ? Icons.mute : Icons.volume; label: App.muted ? "Ligar o som" + App.tips.mute : "Silenciar" + App.tips.mute; clicked => { App.toggle-mute(); } } }
+        if root.full: VerticalLayout { alignment: center; padding-left: 4px; padding-right: 4px; Slider { width: 70px; value: App.muted ? 0 : App.volume; label: "Volume"; moved(v) => { App.set-volume(v); } } }
+        VerticalLayout { alignment: center; IconButton { icon-size: 19px; icon: Icons.mini; label: "Modo mini" + App.tips.mini; clicked => { App.set-mini(true); } } }
+    }
+}
+
+// Ao lado da biblioteca: a mesma face, sem cobrir a lista.
+export component SidePanel {
+    property <float> t: Theme.calm ? 1 : 0;
+    init => { t = 1; }
+    animate t { duration: Theme.calm || Theme.jump ? 0ms : 350ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    Rectangle {
+        x: (1 - root.t) * 40px;
+        width: 100%;
+        height: 100%;
+        opacity: root.t;
+        border-radius: Theme.fluent ? 8px : min(Theme.panel-radius, 24px);
+        background: Theme.fluent ? Theme.menu : Theme.panel-text;
+        backdrop-blur: Theme.liquid ? 20px : 0px;
+        border-width: 1px;
+        border-color: Theme.edge;
+        Stage {
+            x: 10px;
+            y: 12px;
+            width: parent.width - 20px;
+            height: parent.height - 18px;
+            panel: true;
+            face: App.panel;
+        }
+        IconButton {
+            x: parent.width - self.width - 8px;
+            y: 8px;
+            icon-size: 15px;
+            icon: Icons.x;
+            label: "Fechar painel";
+            clicked => { App.panel = Face.cover; }
+        }
+    }
+}
+
+component MiniTexts {
+    in property <bool> centered: true;
+    VerticalLayout {
+        spacing: 1px;
+        Label { text: App.has-track ? App.title : "Prelude Player"; font-weight: 700; horizontal-alignment: root.centered ? center : left; min-width: 0; }
+        Label { text: App.artist; font-size: 12px; color: Theme.text2; horizontal-alignment: root.centered ? center : left; min-width: 0; }
+    }
+}
+
+component MiniButtons inherits HorizontalLayout {
+    in property <length> play: 38px;
+    alignment: center;
+    spacing: 4px;
+    VerticalLayout { alignment: center; IconButton { size: 34px; icon-size: 20px; icon: Icons.prev; label: "Anterior"; color: Theme.text; clicked => { App.prev(); } } }
+    VerticalLayout { alignment: center; PlayButton { size: root.play; } }
+    VerticalLayout { alignment: center; IconButton { size: 34px; icon-size: 20px; icon: Icons.next; label: "Próxima"; color: Theme.text; clicked => { App.next(); } } }
+}
+
+// Barra flutuante (Mini Mode do protótipo). Arraste por qualquer parte vazia; as
+// bordas mudam o tamanho, e ela se arruma em três formas: faixa, cartão e torre.
+export component MiniBar inherits Rectangle {
+    property <bool> strip: self.height < 118px;
+    property <bool> tower: self.height >= 230px;
+    property <bool> times: self.width >= 330px && !strip;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.border-strong;
+    clip: true;
+    Image { width: 100%; height: 100%; source: App.ambient; image-fit: cover; opacity: 0.45; }
+    drag := TouchArea {
+        moved => { App.drag-window(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y); }
+        double-clicked => { App.set-mini(false); }
+    }
+    // Faixa: uma linha só, com o tempo correndo por baixo
+    if root.strip: HorizontalLayout {
+        padding: 8px;
+        padding-right: 34px;
+        spacing: 8px;
+        if root.width >= 270px: VerticalLayout { alignment: center; Cover { width: min(56px, root.height - 16px); height: self.width; border-radius: Theme.fluent || Theme.classic ? 5px : 12px; source: App.cover; has: App.has-cover; } }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Label { text: App.has-track ? App.title : "Prelude Player"; font-size: 12.5px; font-weight: 700; min-width: 0; }
+            if root.height >= 84px: Label { text: App.artist; font-size: 11.5px; color: Theme.text2; min-width: 0; }
+            Wave { compact: true; }
+        }
+        MiniButtons { play: 34px; }
+    }
+    // Cartão: capa ao lado
+    if !root.strip && !root.tower: HorizontalLayout {
+        padding: 10px;
+        padding-right: 36px;
+        spacing: 10px;
+        if root.width >= 290px: VerticalLayout { alignment: center; Cover { width: clamp(root.height - 48px, 60px, min(150px, root.width * 0.3)); height: self.width; border-radius: Theme.fluent || Theme.classic ? 6px : 16px; source: App.cover; has: App.has-cover; } }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 1px;
+            MiniTexts { }
+            HorizontalLayout {
+                spacing: 6px;
+                if root.times: Text { min-width: 30px; text: App.elapsed; font-size: 11px; color: Theme.text2; vertical-alignment: center; }
+                Wave { compact: true; }
+                if root.times: Text { min-width: 30px; text: App.total; font-size: 11px; color: Theme.text2; vertical-alignment: center; horizontal-alignment: right; }
+            }
+            MiniButtons { }
+        }
+    }
+    // Torre: capa em cima
+    if root.tower: VerticalLayout {
+        padding: 14px;
+        spacing: 4px;
+        Rectangle {
+            vertical-stretch: 1;
+            Cover {
+                width: max(40px, min(parent.width - (parent.width > parent.height + 60px ? 0px : 64px), parent.height - 6px));
+                height: self.width;
+                border-radius: Theme.fluent || Theme.classic ? 6px : 20px;
+                source: App.cover;
+                has: App.has-cover;
+            }
+        }
+        MiniTexts { }
+        Wave { compact: true; }
+        HorizontalLayout {
+            height: 14px;
+            Text { text: App.elapsed; font-size: 11px; color: Theme.text2; }
+            Text { text: App.total; font-size: 11px; color: Theme.text2; horizontal-alignment: right; }
+        }
+        MiniButtons { play: 42px; }
+    }
+    VerticalLayout {
+        width: 27px;
+        height: 54px;
+        x: root.width - self.width - 5px;
+        y: 5px;
+        IconButton { size: 27px; icon-size: 14px; icon: Icons.mini; label: "Voltar à janela normal"; clicked => { App.set-mini(false); } }
+        IconButton { size: 27px; icon-size: 13px; icon: Icons.x; label: "Fechar"; clicked => { App.close(); } }
+    }
+}
+
+// Janela pequena: só a capa, o tempo e os controles. O nome da música está no
+// título da janela.
+export component SquareWindow {
+    in property <bool> live;
+    property <length> side: min(self.width - 32px, self.height - 112px);
+    Image { width: 100%; height: 100%; source: App.backdrop; image-fit: fill; image-rendering: smooth; }
+    Rectangle {
+        y: 12px + (root.height - 112px - root.side) / 2;
+        width: root.side;
+        height: root.side;
+        border-radius: Theme.square-radius;
+        background: Theme.surface3;
+        drop-shadow-blur: 28px;
+        drop-shadow-offset-y: 10px;
+        drop-shadow-color: #00000077;
+        Cover { width: 100%; height: 100%; border-radius: Theme.square-radius; source: App.cover; has: App.has-cover; }
+    }
+    Wave { x: 16px; y: root.height - 94px; width: root.width - 32px; live: root.live; }
+    HorizontalLayout {
+        x: 16px;
+        y: root.height - 58px;
+        width: root.width - 32px;
+        height: 48px;
+        alignment: space-between;
+        VerticalLayout { alignment: center; IconButton { icon-size: 19px; icon: App.muted ? Icons.mute : Icons.volume; label: App.muted ? "Ligar o som" + App.tips.mute : "Silenciar" + App.tips.mute; clicked => { App.toggle-mute(); } } }
+        VerticalLayout { alignment: center; IconButton { icon-size: 22px; icon: Icons.prev; label: "Anterior"; color: Theme.text; clicked => { App.prev(); } } }
+        PlayButton { y: 2px; size: 44px; }
+        VerticalLayout { alignment: center; IconButton { icon-size: 22px; icon: Icons.next; label: "Próxima"; color: Theme.text; clicked => { App.next(); } } }
+        VerticalLayout { alignment: center; IconButton { icon-size: 19px; icon: Icons.mini; label: "Modo mini" + App.tips.mini; clicked => { App.set-mini(true); } } }
+    }
+}
+
+// Expressivo, a partir de 760 px: o player inteiro num bloco à direita.
+export component PlayerBlock {
+    in property <bool> live;
+    Rectangle {
+        border-radius: 28px;
+        background: Theme.tile;
+        clip: true;
+        Image { width: 100%; height: 100%; source: App.backdrop; image-fit: fill; image-rendering: smooth; opacity: App.face == Face.cover ? 0.8 : 0.32; animate opacity { duration: 500ms; } }
+        VerticalLayout {
+            padding: 10px;
+            padding-left: 18px;
+            padding-right: 18px;
+            HorizontalLayout {
+                height: 40px;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Label { text: App.has-track ? "Tocando de" : ""; font-size: 12px; color: Theme.text2; min-width: 0; }
+                    Label { text: App.album; font-size: 13.5px; font-weight: 700; min-width: 0; }
+                }
+                FaceButton { face: Face.eq; icon: Icons.eq; name: "Equalizador" + App.tips.eq; }
+            }
+            Rectangle {
+                vertical-stretch: 1;
+                min-height: 60px;
+                Stage {
+                    x: App.face == Face.cover ? 0px : -10px;
+                    y: 6px;
+                    width: parent.width - 2 * self.x;
+                    height: parent.height - 16px;
+                    cover-max: 230px;
+                    face: App.face;
+                }
+            }
+            MetaLine { short: true; }
+            Rectangle { height: 8px; }
+            Wave { live: root.live; }
+            HorizontalLayout {
+                height: 18px;
+                Text { text: App.elapsed; font-size: 12px; color: Theme.text2; }
+                Text { text: App.total; font-size: 12px; color: Theme.text2; horizontal-alignment: right; }
+            }
+            HorizontalLayout {
+                height: 54px;
+                alignment: space-between;
+                VerticalLayout { alignment: center; IconButton { icon-size: 19px; icon: Icons.shuffle; label: App.shuffle ? "Aleatório ligado" + App.tips.shuffle : "Aleatório desligado" + App.tips.shuffle; on: App.shuffle; clicked => { App.toggle-shuffle(); } } }
+                VerticalLayout { alignment: center; IconButton { strong: true; icon-size: 22px; icon: Icons.prev; label: "Anterior"; color: Theme.text; clicked => { App.prev(); } } }
+                VerticalLayout { alignment: center; PlayButton { size: 48px; } }
+                VerticalLayout { alignment: center; IconButton { strong: true; icon-size: 22px; icon: Icons.next; label: "Próxima"; color: Theme.text; clicked => { App.next(); } } }
+                VerticalLayout { alignment: center; RepeatButton { icon-size: 19px; } }
+            }
+            HorizontalLayout {
+                height: 38px;
+                alignment: space-between;
+                FaceButton { face: Face.lyrics; icon: Icons.lyrics; name: "Letra" + App.tips.lyrics; }
+                FaceButton { face: Face.queue; icon: Icons.queue; name: "Fila" + App.tips.queue; }
+            }
+            HorizontalLayout {
+                height: 38px;
+                spacing: 8px;
+                IconButton { icon-size: 19px; icon: App.muted ? Icons.mute : Icons.volume; label: App.muted ? "Ligar o som" + App.tips.mute : "Silenciar" + App.tips.mute; clicked => { App.toggle-mute(); } }
+                Slider { horizontal-stretch: 1; value: App.muted ? 0 : App.volume; label: "Volume"; moved(v) => { App.set-volume(v); } }
+                IconButton { icon-size: 19px; icon: Icons.mini; label: "Modo mini" + App.tips.mini; clicked => { App.set-mini(true); } }
+            }
+        }
+    }
+}
