@@ -27,7 +27,7 @@ jobs:
           versao=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           bash pacotes/appdir.sh "$PWD/target/release/prelude-player" "$PWD/target/AppDir"
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak-builder --user --install-deps-from=flathub --repo=target/repo target/montagem pacotes/prelude.flatpak.yml
+          flatpak-builder --force-clean --user --install-deps-from=flathub --repo=target/repo target/montagem pacotes/prelude.flatpak.yml
           flatpak build-bundle target/repo "entrega/PreludePlayer-$versao-Linux.flatpak" app.preludeplayer.PreludePlayer --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
       - uses: actions/upload-artifact@v4
         with: { name: pacotes-linux, path: entrega/* }
