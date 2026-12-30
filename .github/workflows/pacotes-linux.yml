@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev pkg-config libvlc5 vlc-plugin-base file flatpak flatpak-builder
+      - run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev pkg-config libvlc5 vlc-plugin-base libxkbcommon-x11-0 file flatpak flatpak-builder
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: source pacotes/sem-caminhos.sh && cargo build --release --locked -p auralis-desktop
@@ -24,10 +24,11 @@ jobs:
           PATH="$HOME/bin:$PATH" bash pacotes/appimage.sh target/release/prelude-player
       - name: Flatpak
         run: |
+          rm -rf target/montagem target/repo # o cache do Rust traz de volta sobras da montagem anterior
           versao=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           bash pacotes/appdir.sh "$PWD/target/release/prelude-player" "$PWD/target/AppDir"
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak-builder --force-clean --user --install-deps-from=flathub --repo=target/repo target/montagem pacotes/prelude.flatpak.yml
+          flatpak-builder --user --install-deps-from=flathub --repo=target/repo target/montagem pacotes/prelude.flatpak.yml
           flatpak build-bundle target/repo "entrega/PreludePlayer-$versao-Linux.flatpak" app.preludeplayer.PreludePlayer --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
       - uses: actions/upload-artifact@v4
         with: { name: pacotes-linux, path: entrega/* }
